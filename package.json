@@ -1,0 +1,44 @@
+{
+  "name": "skein",
+  "version": "0.0.1-alpha",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -p tsconfig.check.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "dev": "vite --config apps/dev/vite.config.ts",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "check": "pnpm typecheck && pnpm test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.1.2",
+    "@types/node": "24.10.0",
+    "cordis": "4.0.0-rc.13",
+    "jsdom": "26.1.0",
+    "typescript": "5.9.3",
+    "vite": "7.1.5",
+    "vitest": "3.2.4",
+    "@skein/protocol": "workspace:*",
+    "@skein/host": "workspace:*",
+    "@skein/plugin-storage-fs": "workspace:*",
+    "@skein/plugin-meta-sqlite": "workspace:*",
+    "@skein/plugin-commands": "workspace:*",
+    "@skein/plugin-ui": "workspace:*",
+    "@skein/plugin-workspace": "workspace:*",
+    "@skein/bundle-default": "workspace:*",
+    "@skein/plugin-text": "workspace:*",
+    "@skein/plugin-editor": "workspace:*",
+    "@skein/plugin-settings": "workspace:*",
+    "@skein/plugin-search": "workspace:*",
+    "@skein/core-capability-contract": "workspace:*",
+    "@skein/plugin-appearance": "workspace:*",
+    "@skein/plugin-i18n": "workspace:*"
+  }
+}

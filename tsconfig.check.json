@@ -1,0 +1,66 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@skein/protocol": [
+        "packages/protocol/src/index.ts"
+      ],
+      "@skein/host": [
+        "packages/host/src/index.ts"
+      ],
+      "@skein/host/dev": [
+        "packages/host/src/dev/index.ts"
+      ],
+      "@skein/plugin-storage-fs": [
+        "packages/plugin-storage-fs/src/index.ts"
+      ],
+      "@skein/plugin-meta-sqlite": [
+        "packages/plugin-meta-sqlite/src/index.ts"
+      ],
+      "@skein/plugin-commands": [
+        "packages/plugin-commands/src/index.ts"
+      ],
+      "@skein/plugin-ui": [
+        "packages/plugin-ui/src/index.ts"
+      ],
+      "@skein/plugin-workspace": [
+        "packages/plugin-workspace/src/index.ts"
+      ],
+      "@skein/bundle-default": [
+        "packages/bundle-default/src/index.ts"
+      ],
+      "@skein/plugin-text": [
+        "packages/plugin-text/src/index.ts"
+      ],
+      "@skein/plugin-editor": [
+        "packages/plugin-editor/src/index.ts"
+      ],
+      "@skein/host/tauri": [
+        "packages/host/src/tauri.ts"
+      ],
+      "@skein/plugin-settings": [
+        "packages/plugin-settings/src/index.ts"
+      ],
+      "@skein/plugin-search": [
+        "packages/plugin-search/src/index.ts"
+      ],
+      "@skein/core-capability-contract": [
+        "packages/core-capability-contract/src/index.ts"
+      ],
+      "@skein/plugin-appearance": [
+        "packages/plugin-appearance/src/index.ts"
+      ],
+      "@skein/plugin-i18n": [
+        "packages/plugin-i18n/src/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "packages/*/src/**/*.ts",
+    "packages/*/test/**/*.ts",
+    "apps/**/*.ts",
+    "vitest.config.ts"
+  ]
+}

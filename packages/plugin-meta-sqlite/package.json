@@ -1,0 +1,32 @@
+{
+  "name": "@skein/plugin-meta-sqlite",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "meta + index provider：同一 app-data 存储的两个视图；index 契约在 @skein/core-capability-contract。",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "peerDependencies": {
+    "@skein/protocol": "workspace:*",
+    "cordis": "^4.0.0-rc.13",
+    "@skein/core-capability-contract": "workspace:*"
+  },
+  "devDependencies": {
+    "@skein/protocol": "workspace:*",
+    "cordis": "4.0.0-rc.13",
+    "@skein/core-capability-contract": "workspace:*"
+  }
+}

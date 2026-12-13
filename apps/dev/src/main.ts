@@ -1,0 +1,126 @@
+import { boot } from '@skein/host'
+import { localFs, localStore, type LocalFsHost, type LocalStoreHost } from '@skein/host/dev'
+import { createTauriHost } from '@skein/host/tauri'
+import { bundle } from '@skein/bundle-default'
+import type { HostPrimitives } from '@skein/host'
+import { isDebugBuild } from './debug.js'
+import { createShell, type ShellOptions } from './shell.js'
+import demoIds from '../../../vaults/calculus/.skein/ids.json?raw'
+
+const stage = document.getElementById('stage')
+const hud = document.getElementById('hud')
+const topbar = document.getElementById('topbar')
+const intro = document.getElementById('intro')
+
+if (!stage || !hud || !topbar) throw new Error('dev harness 缺 DOM')
+
+/**
+ * 开场：一个圆把桌面展开，只在整页加载时出现一次。
+ * 自动化浏览器直接跳过，避免截图和断言抓到遮罩。
+ */
+function introShouldSkip(): boolean {
+  if (typeof window === 'undefined') return true
+  if (navigator.webdriver) return true
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return true
+  try {
+    return new URLSearchParams(location.search).has('no-intro')
+  } catch {
+    return false
+  }
+}
+
+function dismissIntro(): void {
+  if (!intro) return
+  intro.classList.add('is-done')
+  window.setTimeout(() => intro.remove(), 280)
+}
+
+if (intro && introShouldSkip()) intro.remove()
+
+const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+let host: HostPrimitives
+let localFsHost: LocalFsHost | null = null
+let localStoreHost: LocalStoreHost | null = null
+
+/** `?vault=calculus` 把仓库里的演示 vault 装进 localStorage，方便浏览器录 demo。 */
+const demoSources = import.meta.glob('../../../vaults/calculus/**/*', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>
+let demoLoaded = false
+
+if (isTauri) {
+  const [{ invoke }, { listen }] = await Promise.all([
+    import('@tauri-apps/api/core'),
+    import('@tauri-apps/api/event'),
+  ])
+  host = createTauriHost({
+    invoke,
+    listen: (event, handler) => listen(event, (payload) => handler(payload.payload as never)),
+  })
+} else {
+  localFsHost = localFs(window.localStorage)
+  localStoreHost = localStore(window.localStorage)
+  host = { fs: localFsHost, store: localStoreHost }
+
+  const wantedVault = new URLSearchParams(location.search).get('vault')
+  if (wantedVault === 'calculus') {
+    localFsHost.reset()
+    localStoreHost.reset()
+    // `**/*` 默认跳过点目录，ids.json 单独带进来；没有它卡片 ref 会全部失效。
+    const sources = { ...demoSources, '../../../vaults/calculus/.skein/ids.json': demoIds }
+    for (const [key, source] of Object.entries(sources)) {
+      const marker = '/vaults/calculus/'
+      const path = key.slice(key.lastIndexOf(marker) + marker.length)
+      if (!path || path.endsWith('/')) continue
+      await host.fs.write(path, new TextEncoder().encode(source))
+    }
+    demoLoaded = true
+  }
+}
+
+// 空 vault 先放一张欢迎笔记，验证“现成 md vault → 卡片”。
+const existing = await host.fs.list('')
+if (!demoLoaded && existing.length === 0) {
+  await host.fs.write(
+    'notes/welcome.md',
+    new TextEncoder().encode(
+      '# 欢迎使用 Skein\n\n拖动卡片改变位置；点卡片右下角的「连接」，再点另一张卡片，输入连接短语（例如「包含」「导致」）——连接短语会成为图上的一个节点，可以从它继续连到其它概念。也可以按住 Shift 从一张卡片拖到另一张。把卡片拖进顶部工具栏会变成按钮；滚轮缩放；双击空白处新建笔记。\n',
+    ),
+  )
+}
+
+const app = await boot({ host, bundle })
+app.ctx.ui.mount(stage)
+
+const debug = isDebugBuild(import.meta.env.DEV, location.search)
+const shellOptions: ShellOptions = {
+  debug,
+  hostLabel: isTauri ? 'tauri' : 'local',
+}
+if (!isTauri) {
+  shellOptions.onReset = () => {
+    localFsHost?.reset()
+    localStoreHost?.reset()
+    location.reload()
+  }
+}
+await createShell(app, { stage, hud, topbar }, shellOptions)
+if (debug) Object.assign(window, { skein: app, skeinHost: isTauri ? 'tauri' : 'local' })
+
+if (intro?.isConnected) {
+  // 等第一帧桌面画完再开圆，避免开场结束后看到空白。
+  window.requestAnimationFrame(() => {
+    intro.classList.add('is-playing')
+    intro.dataset.introDone = 'false'
+    const finish = (): void => {
+      if (!intro.isConnected || intro.dataset.introDone === 'true') return
+      intro.dataset.introDone = 'true'
+      dismissIntro()
+    }
+    window.setTimeout(finish, 820)
+    intro.addEventListener('pointerdown', finish)
+    window.addEventListener('keydown', finish, { once: true })
+  })
+}

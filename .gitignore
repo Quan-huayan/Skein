@@ -1,0 +1,58 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build output
+dist/
+build/
+out/
+*.tsbuildinfo
+.vite/
+.turbo/
+
+# Rust / Tauri
+packages/host/src-tauri/target/
+target/
+
+# tests and coverage
+coverage/
+.vitest/
+test-results/
+playwright-report/
+
+# local caches
+.cache/
+.eslintcache
+.stylelintcache
+
+# logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+
+# local environment and secrets
+.env
+.env.*
+!.env.example
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# temporary files
+*.local
+*.tmp
+tmp/
+temp/
+
+# local-only docs and visual acceptance artifacts
+.docs/
+
+# built installers (attach to GitHub Release, do not commit)
+release/
+
+# local working status
+STATE.md

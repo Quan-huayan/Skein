@@ -1,0 +1,43 @@
+{
+  "name": "@skein/host",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Tauri app + bootstrap；只装配原语，不懂笔记。",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "src-tauri"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./dev": {
+      "development": "./src/dev/index.ts",
+      "types": "./dist/dev/index.d.ts",
+      "default": "./dist/dev/index.js"
+    },
+    "./tauri": {
+      "development": "./src/tauri.ts",
+      "types": "./dist/tauri.d.ts",
+      "default": "./dist/tauri.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "tauri": "tauri"
+  },
+  "peerDependencies": {
+    "@skein/protocol": "workspace:*",
+    "cordis": "^4.0.0-rc.13"
+  },
+  "devDependencies": {
+    "@skein/protocol": "workspace:*",
+    "@tauri-apps/cli": "2.12.6",
+    "cordis": "4.0.0-rc.13"
+  }
+}

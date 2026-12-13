@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Skein",
+  "version": "0.0.1-alpha",
+  "identifier": "dev.skein.host",
+  "build": {
+    "beforeDevCommand": "node ../../scripts/tauri-before.mjs dev",
+    "devUrl": "http://127.0.0.1:5173",
+    "beforeBuildCommand": "node ../../scripts/tauri-before.mjs --filter @skein/app-dev build",
+    "frontendDist": "../../../apps/dev/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Skein",
+        "width": 1280,
+        "height": 800,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}

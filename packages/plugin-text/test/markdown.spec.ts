@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest'
+import { renderMarkdown } from '../src/domain/markdown.js'
+
+describe('markdown 预览渲染', () => {
+  it('标题、段落、列表、代码块、引用', () => {
+    const html = renderMarkdown('# A\n\npara **b**\n\n- x\n- y\n\n```js\nconst a = 1\n```\n\n> quote\n')
+    expect(html).toContain('<h1 data-line="0">A</h1>')
+    expect(html).toContain('para <strong>b</strong>')
+    expect(html).toContain('<ul>')
+    expect(html).toContain('const a = 1')
+    expect(html).toContain('quote')
+  })
+
+  it('转义 HTML，不执行笔记里的标签', () => {
+    const html = renderMarkdown('<img src=x onerror=alert(1)>\n\n**<b>bold</b>**')
+    expect(html).not.toContain('<img')
+    expect(html).not.toContain('<b>')
+    expect(html).toContain('&lt;img')
+  })
+
+  it('链接只放行安全协议', () => {
+    expect(renderMarkdown('[ok](https://example.com)')).toContain('<a href="https://example.com"')
+    expect(renderMarkdown('[bad](javascript:alert(1))')).not.toContain('<a ')
+  })
+
+  it('wikilink 保留别名', () => {
+    expect(renderMarkdown('[[Note|Alias]]')).toContain('class="skein-md-wikilink"')
+    expect(renderMarkdown('[[Note|Alias]]')).toContain('>Alias</a>')
+    expect(renderMarkdown('[[Note]]')).toContain('>Note</a>')
+  })
+
+  it('忽略 frontmatter', () => {
+    const html = renderMarkdown('---\ntags: [a]\n---\n\n# 标题\n')
+    expect(html).not.toContain('tags')
+    expect(html).toContain('data-line="1"')
+    expect(html).toContain('>标题</h1>')
+  })
+})

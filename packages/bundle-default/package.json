@@ -1,0 +1,43 @@
+{
+  "name": "@skein/bundle-default",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "默认组装清单：插件 + 顺序 + 隔离作用域。",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@skein/plugin-commands": "workspace:*",
+    "@skein/plugin-meta-sqlite": "workspace:*",
+    "@skein/plugin-storage-fs": "workspace:*",
+    "@skein/plugin-ui": "workspace:*",
+    "@skein/plugin-workspace": "workspace:*",
+    "@skein/plugin-text": "workspace:*",
+    "@skein/plugin-editor": "workspace:*",
+    "@skein/plugin-settings": "workspace:*",
+    "@skein/plugin-search": "workspace:*",
+    "@skein/plugin-appearance": "workspace:*",
+    "@skein/plugin-i18n": "workspace:*"
+  },
+  "peerDependencies": {
+    "@skein/protocol": "workspace:*",
+    "cordis": "^4.0.0-rc.13"
+  },
+  "devDependencies": {
+    "@skein/protocol": "workspace:*",
+    "cordis": "4.0.0-rc.13"
+  }
+}

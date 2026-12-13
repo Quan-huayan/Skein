@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Skein 主窗口的默认能力：核心事件 / 窗口 / 路径 API。应用自身的 fs / store 命令不在 ACL 里，不需要额外声明。",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

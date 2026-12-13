@@ -1,0 +1,26 @@
+{
+  "name": "@skein/core-capability-contract",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "核心能力扩展契约：types-only；插件实现能力，消费者只依赖这里的契约。",
+  "sideEffects": false,
+  "files": ["dist"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "peerDependencies": {
+    "cordis": "^4.0.0-rc.13"
+  },
+  "devDependencies": {
+    "cordis": "4.0.0-rc.13"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "@skein/plugin-search",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "搜索 / 快速切换：只消费 index 与 commands，向顶栏贡献搜索命令。",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "peerDependencies": {
+    "@skein/protocol": "workspace:*",
+    "cordis": "^4.0.0-rc.13",
+    "@skein/core-capability-contract": "workspace:*"
+  },
+  "devDependencies": {
+    "@skein/protocol": "workspace:*",
+    "cordis": "4.0.0-rc.13",
+    "@skein/core-capability-contract": "workspace:*"
+  }
+}

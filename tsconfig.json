@@ -1,0 +1,50 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "./packages/protocol"
+    },
+    {
+      "path": "./packages/host"
+    },
+    {
+      "path": "./packages/plugin-storage-fs"
+    },
+    {
+      "path": "./packages/core-capability-contract"
+    },
+    {
+      "path": "./packages/plugin-meta-sqlite"
+    },
+    {
+      "path": "./packages/plugin-ui"
+    },
+    {
+      "path": "./packages/plugin-commands"
+    },
+    {
+      "path": "./packages/plugin-workspace"
+    },
+    {
+      "path": "./packages/plugin-search"
+    },
+    {
+      "path": "./packages/bundle-default"
+    },
+    {
+      "path": "./packages/plugin-text"
+    },
+    {
+      "path": "./packages/plugin-editor"
+    },
+    {
+      "path": "./packages/plugin-settings"
+    },
+    {
+      "path": "./packages/plugin-appearance"
+    },
+    {
+      "path": "./packages/plugin-i18n"
+    }
+  ]
+}

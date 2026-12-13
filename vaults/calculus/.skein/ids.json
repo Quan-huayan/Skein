@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "notes": {
+    "01f8d89b-f594-4ce0-a38a-8db9b564e898": {
+      "path": "notes/epsilon-delta.md"
+    },
+    "0444f3d4-1799-4f50-a5a9-e2c072430f84": {
+      "path": "notes/differential-equation.md"
+    },
+    "114372e9-2ea4-4abd-af64-20d2164ae576": {
+      "path": "notes/lhopital.md"
+    },
+    "1492276d-d59c-45d2-abdf-6e6b6a4ae2ed": {
+      "path": "notes/functions.md"
+    },
+    "2bce550a-f5eb-4f45-aa44-020f1e4e6824": {
+      "path": "notes/modeling.md"
+    },
+    "32da60f0-337b-4fc2-a87c-d0f5b3980744": {
+      "path": "notes/chain-rule.md"
+    },
+    "3b1b2928-4565-4084-a496-ef7c66d7c499": {
+      "path": "notes/calculus.md"
+    },
+    "3b9ff370-6fd9-4ca2-a6d0-c5986228a94d": {
+      "path": "notes/vector-field.md"
+    },
+    "40697d56-9077-4c00-a034-31a1bb0ea012": {
+      "path": "notes/optimization.md"
+    },
+    "4450677c-d63b-468e-ad87-0285c38bd562": {
+      "path": "notes/derivative.md"
+    },
+    "46d9e82f-2dcc-4202-a8fb-763f0d32a515": {
+      "path": "notes/convergence.md"
+    },
+    "50dc304f-82dc-416a-a300-da52be7f1717": {
+      "path": "notes/taylor.md"
+    },
+    "613ca29d-6c1d-459b-ab22-1341d24fb169": {
+      "path": "notes/limits.md"
+    },
+    "71187ecc-4ef3-4c65-aa45-7fe1917730e7": {
+      "path": "notes/indefinite-integral.md"
+    },
+    "880ae674-d625-46ba-af1e-dccf39ecac5b": {
+      "path": "notes/multivariable.md"
+    },
+    "a3a13ccc-006e-4286-a1a5-5f55b0fb70d9": {
+      "path": "notes/rate-of-change.md"
+    },
+    "aad7f951-5e31-4e88-a716-b3219a74b0fa": {
+      "path": "notes/partial-derivative.md"
+    },
+    "b2055944-e811-4f90-ac9c-d59476f7a173": {
+      "path": "notes/continuity.md"
+    },
+    "bc21f593-94c0-4ea5-a17b-499950552a31": {
+      "path": "notes/differential.md"
+    },
+    "bc990ce3-1010-4d5f-aae6-21039695d695": {
+      "path": "notes/integral.md"
+    },
+    "c954c942-808f-4af2-a255-a2705235110f": {
+      "path": "notes/series.md"
+    },
+    "ca59282c-495c-4461-a4b3-7aa9e483d1da": {
+      "path": "notes/infinitesimal.md"
+    },
+    "d3ddf52e-0358-421c-ab05-9c3a6d688b34": {
+      "path": "notes/multiple-integral.md"
+    },
+    "e9bfce7d-2722-46ec-a12b-b99f2f60477b": {
+      "path": "notes/tangent.md"
+    },
+    "ebe16781-4237-4a28-a823-650b77991211": {
+      "path": "notes/riemann-sum.md"
+    },
+    "ee492321-b598-43f3-aaf6-d2f0999e03c0": {
+      "path": "notes/mean-value-theorem.md"
+    },
+    "f295cb44-2ec8-4ed8-a266-7cf9bcace383": {
+      "path": "notes/ftc.md"
+    },
+    "f84ddc32-2fe7-4d93-a61e-2028b5dabc55": {
+      "path": "notes/definite-integral.md"
+    }
+  },
+  "seeded": true
+}

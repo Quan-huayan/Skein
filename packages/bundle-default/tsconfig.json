@@ -1,0 +1,47 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "tsBuildInfoFile": "dist/.tsbuildinfo"
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    {
+      "path": "../protocol"
+    },
+    {
+      "path": "../plugin-storage-fs"
+    },
+    {
+      "path": "../plugin-meta-sqlite"
+    },
+    {
+      "path": "../plugin-ui"
+    },
+    {
+      "path": "../plugin-commands"
+    },
+    {
+      "path": "../plugin-workspace"
+    },
+    {
+      "path": "../plugin-text"
+    },
+    {
+      "path": "../plugin-editor"
+    },
+    {
+      "path": "../plugin-settings"
+    },
+    {
+      "path": "../plugin-appearance"
+    },
+    {
+      "path": "../plugin-i18n"
+    }
+  ]
+}

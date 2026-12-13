@@ -1,0 +1,27 @@
+{
+  "name": "@skein/protocol",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Skein 的契约唯一来源：types-only，无运行时逻辑。",
+  "sideEffects": false,
+  "files": ["dist"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "rm -rf dist tsconfig.tsbuildinfo"
+  },
+  "peerDependencies": {
+    "cordis": "^4.0.0-rc.13"
+  },
+  "devDependencies": {
+    "cordis": "4.0.0-rc.13"
+  }
+}

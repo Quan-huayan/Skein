@@ -1,0 +1,54 @@
+name: windows
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.21.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/host/src-tauri
+
+      # 和本地一样：保证 INCLUDE / LIB / cl.exe 在环境里。
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck and unit tests
+        run: |
+          pnpm typecheck
+          pnpm test
+
+      - name: cargo test
+        working-directory: packages/host/src-tauri
+        run: cargo test
+
+      # 完整打包：验证 NSIS 产物，而不只是 exe 能编过。
+      - name: Build installers
+        working-directory: packages/host
+        run: pnpm tauri build
+
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: skein-windows
+          if-no-files-found: error
+          path: packages/host/src-tauri/target/release/bundle/nsis/*.exe
