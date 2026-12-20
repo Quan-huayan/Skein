@@ -72,7 +72,15 @@ export interface CommandRef {
 
 export interface ViewState {
   cameras: Record<NodeId, Transform>
+  /** 工作区视图是呈现选择，不是布局；只放 Meta。 */
+  view?: WorldView
 }
+
+/** world 层的非破坏性视图。 */
+export type WorldView = 'canvas' | 'list'
+
+/** 关系短语节点的视觉形态；存在 doc 的节点状态里，不进 md。 */
+export type LinkForm = 'pill' | 'tag' | 'card'
 
 /** 拖拽 payload 的三种来源。 */
 export type DragPayload =

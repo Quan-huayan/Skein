@@ -1,0 +1,38 @@
+{
+  "name": "@skein/plugin-workbench",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "协议驱动的 v2 工作台：view node 只存引用与位置，role 由节点 owner 协议解释。",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "peerDependencies": {
+    "@skein/protocol": "workspace:*",
+    "@skein/plugin-protocols": "workspace:*",
+    "cordis": "^4.0.0-rc.13"
+  },
+  "devDependencies": {
+    "@skein/plugin-entry-v2": "workspace:*",
+    "@skein/plugin-label": "workspace:*",
+    "@skein/plugin-markdown-view": "workspace:*",
+    "@skein/plugin-note": "workspace:*",
+    "@skein/plugin-pointer": "workspace:*",
+    "@skein/plugin-protocols": "workspace:*",
+    "@skein/plugin-storage-fs": "workspace:*",
+    "@skein/protocol": "workspace:*",
+    "cordis": "4.0.0-rc.13"
+  }
+}

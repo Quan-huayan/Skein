@@ -54,6 +54,129 @@
       ],
       "@skein/plugin-i18n": [
         "packages/plugin-i18n/src/index.ts"
+      ],
+      "@skein/plugin-organize": [
+        "packages/plugin-organize/src/index.ts"
+      ],
+      "@skein/plugin-ai": [
+        "packages/plugin-ai/src/index.ts"
+      ],
+      "@skein/plugin-status": [
+        "packages/plugin-status/src/index.ts"
+      ],
+      "@skein/plugin-todos": [
+        "packages/plugin-todos/src/index.ts"
+      ],
+      "@skein/plugin-schedule": [
+        "packages/plugin-schedule/src/index.ts"
+      ],
+      "@skein/plugin-pdf": [
+        "packages/plugin-pdf/src/index.ts"
+      ],
+      "@skein/plugin-export-pdf": [
+        "packages/plugin-export-pdf/src/index.ts"
+      ],
+      "@skein/plugin-macro": [
+        "packages/plugin-macro/src/index.ts"
+      ],
+      "@skein/plugin-entry": [
+        "packages/plugin-entry/src/index.ts"
+      ],
+      "@skein/plugin-protocols": [
+        "packages/plugin-protocols/src/index.ts"
+      ],
+      "@skein/plugin-pointer": [
+        "packages/plugin-pointer/src/index.ts"
+      ],
+      "@skein/plugin-label": [
+        "packages/plugin-label/src/index.ts"
+      ],
+      "@skein/plugin-workbench": [
+        "packages/plugin-workbench/src/index.ts"
+      ],
+      "@skein/bundle-v2": [
+        "packages/bundle-v2/src/index.ts"
+      ],
+      "@skein/plugin-entry-v2": [
+        "packages/plugin-entry-v2/src/index.ts"
+      ],
+      "@skein/plugin-markdown-view": [
+        "packages/plugin-markdown-view/src/index.ts"
+      ],
+      "@skein/plugin-note": [
+        "packages/plugin-note/src/index.ts"
+      ],
+      "@skein/plugin-search-v2": [
+        "packages/plugin-search-v2/src/index.ts"
+      ],
+      "@skein/plugin-commands-v2": [
+        "packages/plugin-commands-v2/src/index.ts"
+      ],
+      "@skein/plugin-command-palette-v2": [
+        "packages/plugin-command-palette-v2/src/index.ts"
+      ],
+      "@skein/plugin-help-v2": [
+        "packages/plugin-help-v2/src/index.ts"
+      ],
+      "@skein/plugin-screen-v2": [
+        "packages/plugin-screen-v2/src/index.ts"
+      ],
+      "@skein/plugin-editor-v2": [
+        "packages/plugin-editor-v2/src/index.ts"
+      ],
+      "@skein/plugin-text/markdown": [
+        "packages/plugin-text/src/domain/markdown.ts"
+      ],
+      "@skein/plugin-text/contract": [
+        "packages/plugin-text/src/contract.ts"
+      ],
+      "@skein/plugin-editor/session": [
+        "packages/plugin-editor/src/session.ts"
+      ],
+      "@skein/plugin-editor/live-preview": [
+        "packages/plugin-editor/src/live-preview.ts"
+      ],
+      "@skein/plugin-pdf/service": [
+        "packages/plugin-pdf/src/service.ts"
+      ],
+      "@skein/plugin-pdf/ui": [
+        "packages/plugin-pdf/src/ui.ts"
+      ],
+      "@skein/plugin-pdf-v2": [
+        "packages/plugin-pdf-v2/src/index.ts"
+      ],
+      "@skein/plugin-macro/service": [
+        "packages/plugin-macro/src/service.ts"
+      ],
+      "@skein/plugin-macro/ui": [
+        "packages/plugin-macro/src/ui.ts"
+      ],
+      "@skein/plugin-macro-v2": [
+        "packages/plugin-macro-v2/src/index.ts"
+      ],
+      "@skein/plugin-relation": [
+        "packages/plugin-relation/src/index.ts"
+      ],
+      "@skein/plugin-text/blocks": [
+        "packages/plugin-text/src/domain/blocks.ts"
+      ],
+      "@skein/plugin-block": [
+        "packages/plugin-block/src/index.ts"
+      ],
+      "@skein/plugin-organize-v2": [
+        "packages/plugin-organize-v2/src/index.ts"
+      ],
+      "@skein/plugin-status-v2": [
+        "packages/plugin-status-v2/src/index.ts"
+      ],
+      "@skein/plugin-export-pdf-v2": [
+        "packages/plugin-export-pdf-v2/src/index.ts"
+      ],
+      "@skein/plugin-toolbar-v2": [
+        "packages/plugin-toolbar-v2/src/index.ts"
+      ],
+      "@skein/plugin-stage": [
+        "packages/plugin-stage/src/index.ts"
       ]
     }
   },

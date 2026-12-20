@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 生成演示 vault 的 workspace.json 与 .skein/ids.json。
+ * 生成演示 vault 的 workspace.json、.skein/ids.json 与 v2 .skein/nodes.json。
  *
  * 笔记正文是手写的 Markdown，本脚本只负责：
  *   - 给每篇笔记分配稳定的 UUID（同一份笔记重复生成结果不变）；
@@ -268,6 +268,74 @@ async function main() {
     nodes,
     edges,
   }
+  // 同一份概念地图的 v2 节点视图：note / relation / workbench / editor 全部进 nodes.json。
+  // 直连边写进源 note 的 links，由 note 协议的 connections 能力声明给 workbench。
+  const directTargets = new Map()
+  for (const [from, to] of directEdges) {
+    const list = directTargets.get(from) ?? []
+    list.push(to)
+    directTargets.set(from, list)
+  }
+  const noteNodeIdOf = (slug) => `note-${notes.get(slug).id}`
+  const v2Nodes = []
+  for (const note of notes.values()) {
+    const links = directTargets.get(note.slug)?.map(noteNodeIdOf) ?? []
+    v2Nodes.push({
+      id: noteNodeIdOf(note.slug),
+      owner: 'note',
+      data: {
+        kind: 'markdown',
+        path: `notes/${note.file}`,
+        ...(note.form === 'card' ? {} : { form: note.form }),
+        ...(links.length > 0 ? { links } : {}),
+      },
+    })
+  }
+  for (const link of linkNodes) {
+    v2Nodes.push({
+      id: link.id,
+      owner: 'relation',
+      data: {
+        kind: 'relation',
+        from: noteNodeIdOf(link.from),
+        to: noteNodeIdOf(link.to),
+        text: link.label,
+        form: 'pill',
+      },
+    })
+  }
+  const v2Items = [
+    ...[...notes.values()].map((note) => ({ node: noteNodeIdOf(note.slug), x: note.x, y: note.y })),
+    ...linkNodes.map((link) => ({ node: link.id, x: link.box.x, y: link.box.y })),
+  ]
+  v2Nodes.push({
+    id: 'canvas-demo',
+    owner: 'workbench',
+    data: {
+      kind: 'canvas',
+      items: v2Items,
+      camera: { x: 0, y: 0, zoom: 1 },
+      dock: { mode: 'panel', x: 24, y: 24, w: 760, h: 56 },
+      view: 'canvas',
+    },
+  })
+  v2Nodes.push({
+    id: 'demo-view',
+    owner: 'editor',
+    data: { kind: 'view', note: noteNodeIdOf('calculus') },
+  })
+  v2Nodes.push({
+    id: 'demo-desk',
+    owner: 'editor',
+    data: {
+      kind: 'desk',
+      name: '微积分',
+      panes: [{ id: 'demo-pane', views: ['demo-view'], active: 'demo-view' }],
+      rect: { x: 840, y: 72, w: 576, h: 656 },
+    },
+  })
+  const v2DocText = `${JSON.stringify({ version: 1, nodes: v2Nodes }, null, 2)}\n`
+
   const docText = `${JSON.stringify(doc, null, 2)}\n`
   const idsText = `${JSON.stringify(
     {
@@ -280,9 +348,10 @@ async function main() {
   )}\n`
   await writeFile(join(vault, 'workspace.json'), docText)
   await writeFile(join(vault, '.skein', 'ids.json'), idsText)
+  await writeFile(join(vault, '.skein', 'nodes.json'), v2DocText)
 
   console.log(
-    `演示 vault：${notes.size} 篇笔记、${linkNodes.length} 个连接短语、${edges.length} 条边 → ${vault}`,
+    `演示 vault：${notes.size} 篇笔记、${linkNodes.length} 个连接短语、${edges.length} 条边、${v2Nodes.length} 个 v2 节点 → ${vault}`,
   )
 }
 

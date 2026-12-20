@@ -1180,7 +1180,7 @@ v1 不是"功能最小集"，是"验证一个论断"：**用户能不能在不�
 - **依赖**：`@skein/plugin-search` 只 inject `index` 与 `commands`；不 import text / workspace / ui。它注册 `search.open` 命令并带 `placement: 'topbar'`，弹层自己管 DOM，打开笔记只通过 `{ plugin: 'text', name: 'open' }` 命令引用。
 - **发现**：没有新增 core API。搜索插件用 `index.query({ kind: 'note', text })` 取 `IndexHit`，优先用 `hit.title`，缺省再从 `text` 第一行取标题；`meta.path` 取路径；空查询就是快速切换。
 - **缺口**：当时 `IndexHit` 没有 links / title、`score` 不填（§16 已补 links / title）；索引是线性 KV，不是 FTS；没有快捷键 / 命令面板贡献点，`Ctrl/Cmd+K` 由插件自己监听。这些是下一步要么补 contract、要么明确留给插件的边界。
-- **插件开关**：bundle entry 增加 `required?: boolean`（默认 true）与 `label / description`。boot 先装 required，再用 settings 的 `plugin.<id>` 读取 optional 是否加载；`BootedApp.plugins` 返回每个条目的状态。设置里的「插件」分区由 app 壳注册，可选插件可开关，核心插件显示锁定；开关在下次启动生效。
+- **插件开关**：bundle entry 增加 `required?: boolean`（默认 true）与 `label / description`。boot 先装 required，再用 settings 的 `plugin.<id>` 读取 optional 是否加载；`BootedApp.plugins` 返回每个条目的状态。设置里的「插件」分区由 app 壳注册，可选插件可开关，核心插件显示锁定；开关立即装卸对应的 Cordis fiber。
 - **结论**：对「独立消费者 + 自己的 UI + 命令贡献」这类插件，框架是有效的——只加包、bundle 条目和设置条目，没有改 core。真正缺的是运行时装卸、快捷键/面板贡献点、以及更结构化的 index 命中；这些不是搜索插件一家的需求。
 
 ## 16. index 契约与核心能力扩展契约

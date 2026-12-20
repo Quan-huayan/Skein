@@ -1,0 +1,640 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "note-3b1b2928-4565-4084-a496-ef7c66d7c499",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/calculus.md",
+        "links": [
+          "note-1492276d-d59c-45d2-abdf-6e6b6a4ae2ed"
+        ]
+      }
+    },
+    {
+      "id": "note-1492276d-d59c-45d2-abdf-6e6b6a4ae2ed",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/functions.md",
+        "form": "node"
+      }
+    },
+    {
+      "id": "note-613ca29d-6c1d-459b-ab22-1341d24fb169",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/limits.md",
+        "form": "node",
+        "links": [
+          "note-01f8d89b-f594-4ce0-a38a-8db9b564e898",
+          "note-ca59282c-495c-4461-a4b3-7aa9e483d1da",
+          "note-114372e9-2ea4-4abd-af64-20d2164ae576"
+        ]
+      }
+    },
+    {
+      "id": "note-b2055944-e811-4f90-ac9c-d59476f7a173",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/continuity.md",
+        "form": "node"
+      }
+    },
+    {
+      "id": "note-01f8d89b-f594-4ce0-a38a-8db9b564e898",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/epsilon-delta.md",
+        "form": "node"
+      }
+    },
+    {
+      "id": "note-ca59282c-495c-4461-a4b3-7aa9e483d1da",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/infinitesimal.md",
+        "form": "node"
+      }
+    },
+    {
+      "id": "note-114372e9-2ea4-4abd-af64-20d2164ae576",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/lhopital.md",
+        "form": "node"
+      }
+    },
+    {
+      "id": "note-4450677c-d63b-468e-ad87-0285c38bd562",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/derivative.md",
+        "form": "node",
+        "links": [
+          "note-a3a13ccc-006e-4286-a1a5-5f55b0fb70d9",
+          "note-32da60f0-337b-4fc2-a87c-d0f5b3980744",
+          "note-ee492321-b598-43f3-aaf6-d2f0999e03c0",
+          "note-bc21f593-94c0-4ea5-a17b-499950552a31",
+          "note-40697d56-9077-4c00-a034-31a1bb0ea012"
+        ]
+      }
+    },
+    {
+      "id": "note-a3a13ccc-006e-4286-a1a5-5f55b0fb70d9",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/rate-of-change.md",
+        "form": "node"
+      }
+    },
+    {
+      "id": "note-e9bfce7d-2722-46ec-a12b-b99f2f60477b",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/tangent.md",
+        "form": "node"
+      }
+    },
+    {
+      "id": "note-32da60f0-337b-4fc2-a87c-d0f5b3980744",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/chain-rule.md",
+        "form": "node"
+      }
+    },
+    {
+      "id": "note-ee492321-b598-43f3-aaf6-d2f0999e03c0",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/mean-value-theorem.md",
+        "form": "node"
+      }
+    },
+    {
+      "id": "note-bc21f593-94c0-4ea5-a17b-499950552a31",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/differential.md",
+        "form": "node"
+      }
+    },
+    {
+      "id": "note-bc990ce3-1010-4d5f-aae6-21039695d695",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/integral.md",
+        "form": "node",
+        "links": [
+          "note-f84ddc32-2fe7-4d93-a61e-2028b5dabc55",
+          "note-71187ecc-4ef3-4c65-aa45-7fe1917730e7",
+          "note-f295cb44-2ec8-4ed8-a266-7cf9bcace383"
+        ]
+      }
+    },
+    {
+      "id": "note-ebe16781-4237-4a28-a823-650b77991211",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/riemann-sum.md",
+        "form": "node"
+      }
+    },
+    {
+      "id": "note-f84ddc32-2fe7-4d93-a61e-2028b5dabc55",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/definite-integral.md",
+        "form": "node"
+      }
+    },
+    {
+      "id": "note-71187ecc-4ef3-4c65-aa45-7fe1917730e7",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/indefinite-integral.md",
+        "form": "node"
+      }
+    },
+    {
+      "id": "note-f295cb44-2ec8-4ed8-a266-7cf9bcace383",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/ftc.md",
+        "form": "node"
+      }
+    },
+    {
+      "id": "note-c954c942-808f-4af2-a255-a2705235110f",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/series.md",
+        "form": "node",
+        "links": [
+          "note-46d9e82f-2dcc-4202-a8fb-763f0d32a515"
+        ]
+      }
+    },
+    {
+      "id": "note-50dc304f-82dc-416a-a300-da52be7f1717",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/taylor.md",
+        "form": "node"
+      }
+    },
+    {
+      "id": "note-46d9e82f-2dcc-4202-a8fb-763f0d32a515",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/convergence.md",
+        "form": "node"
+      }
+    },
+    {
+      "id": "note-880ae674-d625-46ba-af1e-dccf39ecac5b",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/multivariable.md",
+        "form": "node",
+        "links": [
+          "note-aad7f951-5e31-4e88-a716-b3219a74b0fa",
+          "note-d3ddf52e-0358-421c-ab05-9c3a6d688b34",
+          "note-3b9ff370-6fd9-4ca2-a6d0-c5986228a94d"
+        ]
+      }
+    },
+    {
+      "id": "note-aad7f951-5e31-4e88-a716-b3219a74b0fa",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/partial-derivative.md",
+        "form": "node"
+      }
+    },
+    {
+      "id": "note-d3ddf52e-0358-421c-ab05-9c3a6d688b34",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/multiple-integral.md",
+        "form": "node"
+      }
+    },
+    {
+      "id": "note-3b9ff370-6fd9-4ca2-a6d0-c5986228a94d",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/vector-field.md",
+        "form": "node"
+      }
+    },
+    {
+      "id": "note-0444f3d4-1799-4f50-a5a9-e2c072430f84",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/differential-equation.md",
+        "form": "node",
+        "links": [
+          "note-2bce550a-f5eb-4f45-aa44-020f1e4e6824"
+        ]
+      }
+    },
+    {
+      "id": "note-2bce550a-f5eb-4f45-aa44-020f1e4e6824",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/modeling.md",
+        "form": "node"
+      }
+    },
+    {
+      "id": "note-40697d56-9077-4c00-a034-31a1bb0ea012",
+      "owner": "note",
+      "data": {
+        "kind": "markdown",
+        "path": "notes/optimization.md",
+        "form": "node"
+      }
+    },
+    {
+      "id": "link-foundation",
+      "owner": "relation",
+      "data": {
+        "kind": "relation",
+        "from": "note-3b1b2928-4565-4084-a496-ef7c66d7c499",
+        "to": "note-613ca29d-6c1d-459b-ab22-1341d24fb169",
+        "text": "基础",
+        "form": "pill"
+      }
+    },
+    {
+      "id": "link-derivative",
+      "owner": "relation",
+      "data": {
+        "kind": "relation",
+        "from": "note-3b1b2928-4565-4084-a496-ef7c66d7c499",
+        "to": "note-4450677c-d63b-468e-ad87-0285c38bd562",
+        "text": "核心工具",
+        "form": "pill"
+      }
+    },
+    {
+      "id": "link-integral",
+      "owner": "relation",
+      "data": {
+        "kind": "relation",
+        "from": "note-3b1b2928-4565-4084-a496-ef7c66d7c499",
+        "to": "note-bc990ce3-1010-4d5f-aae6-21039695d695",
+        "text": "核心工具",
+        "form": "pill"
+      }
+    },
+    {
+      "id": "link-series",
+      "owner": "relation",
+      "data": {
+        "kind": "relation",
+        "from": "note-3b1b2928-4565-4084-a496-ef7c66d7c499",
+        "to": "note-c954c942-808f-4af2-a255-a2705235110f",
+        "text": "无穷展开",
+        "form": "pill"
+      }
+    },
+    {
+      "id": "link-multivariable",
+      "owner": "relation",
+      "data": {
+        "kind": "relation",
+        "from": "note-3b1b2928-4565-4084-a496-ef7c66d7c499",
+        "to": "note-880ae674-d625-46ba-af1e-dccf39ecac5b",
+        "text": "推广到",
+        "form": "pill"
+      }
+    },
+    {
+      "id": "link-ode",
+      "owner": "relation",
+      "data": {
+        "kind": "relation",
+        "from": "note-3b1b2928-4565-4084-a496-ef7c66d7c499",
+        "to": "note-0444f3d4-1799-4f50-a5a9-e2c072430f84",
+        "text": "应用于",
+        "form": "pill"
+      }
+    },
+    {
+      "id": "link-continuity",
+      "owner": "relation",
+      "data": {
+        "kind": "relation",
+        "from": "note-613ca29d-6c1d-459b-ab22-1341d24fb169",
+        "to": "note-b2055944-e811-4f90-ac9c-d59476f7a173",
+        "text": "保证",
+        "form": "pill"
+      }
+    },
+    {
+      "id": "link-tangent",
+      "owner": "relation",
+      "data": {
+        "kind": "relation",
+        "from": "note-4450677c-d63b-468e-ad87-0285c38bd562",
+        "to": "note-e9bfce7d-2722-46ec-a12b-b99f2f60477b",
+        "text": "几何意义",
+        "form": "pill"
+      }
+    },
+    {
+      "id": "link-riemann",
+      "owner": "relation",
+      "data": {
+        "kind": "relation",
+        "from": "note-bc990ce3-1010-4d5f-aae6-21039695d695",
+        "to": "note-ebe16781-4237-4a28-a823-650b77991211",
+        "text": "定义为",
+        "form": "pill"
+      }
+    },
+    {
+      "id": "link-taylor",
+      "owner": "relation",
+      "data": {
+        "kind": "relation",
+        "from": "note-c954c942-808f-4af2-a255-a2705235110f",
+        "to": "note-50dc304f-82dc-416a-a300-da52be7f1717",
+        "text": "展开为",
+        "form": "pill"
+      }
+    },
+    {
+      "id": "canvas-demo",
+      "owner": "workbench",
+      "data": {
+        "kind": "canvas",
+        "items": [
+          {
+            "node": "note-3b1b2928-4565-4084-a496-ef7c66d7c499",
+            "x": 560,
+            "y": 380
+          },
+          {
+            "node": "note-1492276d-d59c-45d2-abdf-6e6b6a4ae2ed",
+            "x": 100,
+            "y": 250
+          },
+          {
+            "node": "note-613ca29d-6c1d-459b-ab22-1341d24fb169",
+            "x": 250,
+            "y": 380
+          },
+          {
+            "node": "note-b2055944-e811-4f90-ac9c-d59476f7a173",
+            "x": 180,
+            "y": 620
+          },
+          {
+            "node": "note-01f8d89b-f594-4ce0-a38a-8db9b564e898",
+            "x": 100,
+            "y": 500
+          },
+          {
+            "node": "note-ca59282c-495c-4461-a4b3-7aa9e483d1da",
+            "x": 400,
+            "y": 470
+          },
+          {
+            "node": "note-114372e9-2ea4-4abd-af64-20d2164ae576",
+            "x": 100,
+            "y": 720
+          },
+          {
+            "node": "note-4450677c-d63b-468e-ad87-0285c38bd562",
+            "x": 560,
+            "y": 130
+          },
+          {
+            "node": "note-a3a13ccc-006e-4286-a1a5-5f55b0fb70d9",
+            "x": 300,
+            "y": 120
+          },
+          {
+            "node": "note-e9bfce7d-2722-46ec-a12b-b99f2f60477b",
+            "x": 430,
+            "y": 270
+          },
+          {
+            "node": "note-32da60f0-337b-4fc2-a87c-d0f5b3980744",
+            "x": 700,
+            "y": 120
+          },
+          {
+            "node": "note-ee492321-b598-43f3-aaf6-d2f0999e03c0",
+            "x": 780,
+            "y": 250
+          },
+          {
+            "node": "note-bc21f593-94c0-4ea5-a17b-499950552a31",
+            "x": 430,
+            "y": 130
+          },
+          {
+            "node": "note-bc990ce3-1010-4d5f-aae6-21039695d695",
+            "x": 560,
+            "y": 640
+          },
+          {
+            "node": "note-ebe16781-4237-4a28-a823-650b77991211",
+            "x": 300,
+            "y": 700
+          },
+          {
+            "node": "note-f84ddc32-2fe7-4d93-a61e-2028b5dabc55",
+            "x": 430,
+            "y": 590
+          },
+          {
+            "node": "note-71187ecc-4ef3-4c65-aa45-7fe1917730e7",
+            "x": 430,
+            "y": 790
+          },
+          {
+            "node": "note-f295cb44-2ec8-4ed8-a266-7cf9bcace383",
+            "x": 720,
+            "y": 790
+          },
+          {
+            "node": "note-c954c942-808f-4af2-a255-a2705235110f",
+            "x": 920,
+            "y": 160
+          },
+          {
+            "node": "note-50dc304f-82dc-416a-a300-da52be7f1717",
+            "x": 900,
+            "y": 300
+          },
+          {
+            "node": "note-46d9e82f-2dcc-4202-a8fb-763f0d32a515",
+            "x": 1100,
+            "y": 250
+          },
+          {
+            "node": "note-880ae674-d625-46ba-af1e-dccf39ecac5b",
+            "x": 1030,
+            "y": 430
+          },
+          {
+            "node": "note-aad7f951-5e31-4e88-a716-b3219a74b0fa",
+            "x": 1150,
+            "y": 560
+          },
+          {
+            "node": "note-d3ddf52e-0358-421c-ab05-9c3a6d688b34",
+            "x": 1180,
+            "y": 700
+          },
+          {
+            "node": "note-3b9ff370-6fd9-4ca2-a6d0-c5986228a94d",
+            "x": 1270,
+            "y": 420
+          },
+          {
+            "node": "note-0444f3d4-1799-4f50-a5a9-e2c072430f84",
+            "x": 870,
+            "y": 690
+          },
+          {
+            "node": "note-2bce550a-f5eb-4f45-aa44-020f1e4e6824",
+            "x": 1020,
+            "y": 780
+          },
+          {
+            "node": "note-40697d56-9077-4c00-a034-31a1bb0ea012",
+            "x": 1050,
+            "y": 100
+          },
+          {
+            "node": "link-foundation",
+            "x": 435,
+            "y": 431
+          },
+          {
+            "node": "link-derivative",
+            "x": 540,
+            "y": 303
+          },
+          {
+            "node": "link-integral",
+            "x": 590,
+            "y": 561
+          },
+          {
+            "node": "link-series",
+            "x": 660,
+            "y": 318
+          },
+          {
+            "node": "link-multivariable",
+            "x": 825,
+            "y": 456
+          },
+          {
+            "node": "link-ode",
+            "x": 745,
+            "y": 586
+          },
+          {
+            "node": "link-continuity",
+            "x": 205,
+            "y": 533
+          },
+          {
+            "node": "link-tangent",
+            "x": 485,
+            "y": 233
+          },
+          {
+            "node": "link-riemann",
+            "x": 420,
+            "y": 703
+          },
+          {
+            "node": "link-taylor",
+            "x": 900,
+            "y": 263
+          }
+        ],
+        "camera": {
+          "x": 0,
+          "y": 0,
+          "zoom": 1
+        },
+        "dock": {
+          "mode": "panel",
+          "x": 24,
+          "y": 24,
+          "w": 760,
+          "h": 56
+        },
+        "view": "canvas"
+      }
+    },
+    {
+      "id": "demo-view",
+      "owner": "editor",
+      "data": {
+        "kind": "view",
+        "note": "note-3b1b2928-4565-4084-a496-ef7c66d7c499"
+      }
+    },
+    {
+      "id": "demo-desk",
+      "owner": "editor",
+      "data": {
+        "kind": "desk",
+        "name": "微积分",
+        "panes": [
+          {
+            "id": "demo-pane",
+            "views": [
+              "demo-view"
+            ],
+            "active": "demo-view"
+          }
+        ],
+        "rect": {
+          "x": 840,
+          "y": 72,
+          "w": 576,
+          "h": 656
+        }
+      }
+    }
+  ]
+}

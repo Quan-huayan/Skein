@@ -39,19 +39,29 @@ describe('i18n 插件', () => {
     const noteText = document.createElement('div')
     noteText.className = 'skein-card-title'
     noteText.textContent = '设置'
-    document.body.append(button, noteText)
+    const rowTitle = document.createElement('div')
+    rowTitle.className = 'skein-row-title'
+    rowTitle.textContent = '设置'
+    const rowAction = document.createElement('button')
+    rowAction.className = 'skein-row-action'
+    rowAction.textContent = '收纳'
+    document.body.append(button, noteText, rowTitle, rowAction)
 
     await booted.ctx.i18n.setLocale('en')
     expect(booted.ctx.i18n.locale).toBe('en')
     expect(booted.ctx.i18n.t('设置')).toBe('Settings')
     expect(booted.ctx.i18n.t('切换形态：卡片 → 紧凑')).toBe('Switch form: Card → Compact')
     await waitFor(() => button.textContent === 'Settings')
+    await waitFor(() => rowAction.textContent === 'Stow')
     expect(noteText.textContent).toBe('设置')
+    expect(rowTitle.textContent).toBe('设置')
     expect(document.documentElement.lang).toBe('en')
 
     await booted.ctx.i18n.setLocale('zh-CN')
     await waitFor(() => button.textContent === '设置')
     expect(noteText.textContent).toBe('设置')
+    expect(rowTitle.textContent).toBe('设置')
+    await waitFor(() => rowAction.textContent === '收纳')
     expect(document.documentElement.lang).toBe('zh-CN')
   })
 

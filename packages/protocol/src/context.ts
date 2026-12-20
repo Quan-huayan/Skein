@@ -1,6 +1,6 @@
 import type { Context as CordisContext } from 'cordis'
-import type { Commands, Drag, I18n, Meta, Screen, Settings, Storage, UI, Workspace } from './services.js'
-import type { FsHost, StoreHost } from './host.js'
+import type { Commands, Drag, I18n, Meta, Pointer, Screen, Settings, Storage, UI, Workspace } from './services.js'
+import type { ExternalHost, FsHost, StoreHost } from './host.js'
 
 /**
  * protocol 只放 core 与尚未回迁的跨域契约。
@@ -19,11 +19,13 @@ declare module 'cordis' {
     ui: UI
     screen: Screen
     drag: Drag
+    pointer: Pointer
     workspace: Workspace
     settings: Settings
     i18n: I18n
     fs: FsHost
     store: StoreHost
+    external: ExternalHost
   }
 }
 
@@ -33,6 +35,7 @@ export type SkeinServiceName =
   | 'commands'
   | 'ui'
   | 'screen'
+  | 'pointer'
   | 'workspace'
   | 'settings'
   | 'i18n'

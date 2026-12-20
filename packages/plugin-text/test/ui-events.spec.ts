@@ -32,13 +32,15 @@ function nodeIdOf(element: Element): string {
   return id
 }
 
-async function fillConnection(label: string): Promise<void> {
-  await waitFor(() => document.querySelector('.skein-connect-popover') !== null)
-  const input = document.querySelector<HTMLInputElement>('.skein-connect-input')!
+/** 关系节点直接插入后内联编辑：不弹模态框，输入框自己接住键盘。 */
+async function nameRelation(label: string): Promise<void> {
+  await waitFor(() => document.querySelector('.skein-link-edit') !== null)
+  const input = document.querySelector<HTMLInputElement>('.skein-link-edit')!
   input.value = label
-  input.dispatchEvent(new Event('input', { bubbles: true }))
-  document.querySelector<HTMLButtonElement>('.skein-connect-confirm')!.click()
-  await waitFor(() => document.querySelector('.skein-connect-popover') === null)
+  input.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+  )
+  await waitFor(() => document.querySelector('.skein-link-edit') === null)
 }
 
 describe('画布事件流', () => {
@@ -91,7 +93,7 @@ describe('画布事件流', () => {
       shift: true,
       steps: 4,
     })
-    await fillConnection('包含')
+    await nameRelation('包含')
     await waitFor(() => harness!.dom.querySelectorAll('.skein-edge').length === 2)
 
     const edge = harness.dom.querySelector<SVGPathElement>('.skein-edge')!
@@ -138,7 +140,7 @@ describe('画布事件流', () => {
       steps: 4,
     })
 
-    await fillConnection('包含')
+    await nameRelation('包含')
 
     const doc = harness.app.ctx.workspace.doc()
     const link = Object.values(doc.nodes).find((node) => node.type === 'link')!
@@ -156,6 +158,52 @@ describe('画布事件流', () => {
     expect(harness.dom.querySelector('.skein-link-node')).not.toBeNull()
   })
 
+  it('连接后直接插入默认关系并内联聚焦；关系形态可切换', async () => {
+    harness = await bootUi({ 'notes/a.md': '# A\n', 'notes/b.md': '# B\n' })
+    await waitFor(() => harness!.dom.querySelectorAll('.skein-card').length === 2)
+    const first = cardAt(harness, 0)
+    const second = cardAt(harness, 1)
+    const fromId = nodeIdOf(first)
+    const toId = nodeIdOf(second)
+    await drag(harness, screenOf(harness, fromId), screenOf(harness, toId), {
+      target: first,
+      shift: true,
+      steps: 4,
+    })
+    await waitFor(() => document.querySelector('.skein-link-edit') !== null)
+    expect(document.querySelector('.skein-connect-popover')).toBeNull()
+    const input = document.querySelector<HTMLInputElement>('.skein-link-edit')!
+    expect(input.value).toBe('关系')
+    expect(document.activeElement).toBe(input)
+    expect(input.selectionStart).toBe(0)
+    expect(input.selectionEnd).toBe(2)
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    await waitFor(() => document.querySelector('.skein-link-edit') === null)
+
+    let link = Object.values(harness.app.ctx.workspace.doc().nodes).find((node) => node.type === 'link')!
+    expect(link.label).toBe('关系')
+    const form = harness.dom.querySelector<HTMLButtonElement>('.skein-link-form')!
+    form.click()
+    await waitFor(() => harness!.app.ctx.workspace.doc().nodes[link.id]?.state?.link !== undefined)
+    link = harness.app.ctx.workspace.doc().nodes[link.id]!
+    expect(link.state?.link).toEqual({ form: 'tag' })
+    expect(link.placement?.h).toBe(28)
+    await waitFor(() => harness!.dom.querySelector('.skein-link-tag') !== null)
+    harness.dom.querySelector<HTMLButtonElement>('.skein-link-form')!.click()
+    await waitFor(() => (harness!.app.ctx.workspace.doc().nodes[link.id]?.state?.link as { form?: string } | undefined)?.form === 'card')
+    await waitFor(() => harness!.dom.querySelector('.skein-link-card') !== null)
+    // 双击节点再次进入编辑，Esc 取消后保留原文。
+    harness.dom.querySelector<HTMLElement>('.skein-link-card')!.dispatchEvent(
+      new MouseEvent('dblclick', { bubbles: true, cancelable: true }),
+    )
+    await waitFor(() => document.querySelector('.skein-link-edit') !== null)
+    document.querySelector<HTMLInputElement>('.skein-link-edit')!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    )
+    await waitFor(() => document.querySelector('.skein-link-edit') === null)
+    expect(Object.values(harness.app.ctx.workspace.doc().nodes).find((node) => node.id === link.id)?.label).toBe('关系')
+  })
+
   it('卡片 port 存在；键盘连接模式可建连接短语并继续出边', async () => {
     harness = await bootUi({ 'notes/a.md': '# A\n', 'notes/b.md': '# B\n', 'notes/c.md': '# C\n' })
     await waitFor(() => harness!.dom.querySelectorAll('.skein-card').length === 3)
@@ -171,13 +219,11 @@ describe('画布事件流', () => {
     harness.app.ctx.ui.startConnect(fromId)
     expect(document.querySelector('.skein-connect-hint')).not.toBeNull()
     pointer(second, 'pointerdown', screenOf(harness, toId))
-    expect(document.querySelector('.skein-connect-popover')).not.toBeNull()
     expect(document.querySelector('.skein-connect-hint')).toBeNull()
-
-    const input = document.querySelector<HTMLInputElement>('.skein-connect-input')!
-    input.value = '导致'
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-    document.querySelector<HTMLButtonElement>('.skein-connect-confirm')!.click()
+    // 直接插入关系节点并进入内联编辑；旧模态框已经移除。
+    expect(document.querySelector('.skein-connect-popover')).toBeNull()
+    await waitFor(() => (harness!.app.ctx.workspace.doc().edges ?? []).length === 2)
+    await nameRelation('导致')
 
     await waitFor(() => (harness!.app.ctx.workspace.doc().edges ?? []).length === 2)
     const link = Object.values(harness.app.ctx.workspace.doc().nodes).find((node) => node.type === 'link')!

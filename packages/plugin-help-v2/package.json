@@ -1,0 +1,28 @@
+{
+  "name": "@skein/plugin-help-v2",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "v2 帮助插件：快捷键、画布手势、当前命令与重新加载。",
+  "sideEffects": false,
+  "files": ["dist"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": { "build": "tsc -b" },
+  "peerDependencies": {
+    "@skein/protocol": "workspace:*",
+    "cordis": "^4.0.0-rc.13"
+  },
+  "devDependencies": {
+    "@skein/host": "workspace:*",
+    "@skein/plugin-commands-v2": "workspace:*",
+    "@skein/protocol": "workspace:*",
+    "cordis": "4.0.0-rc.13"
+  }
+}

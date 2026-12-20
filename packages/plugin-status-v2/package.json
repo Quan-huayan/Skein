@@ -1,0 +1,40 @@
+{
+  "name": "@skein/plugin-status-v2",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "v2 状态栏：承载待办 / 日程等状态贡献，固定在工作区底部。",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "peerDependencies": {
+    "@skein/plugin-status": "workspace:*",
+    "@skein/protocol": "workspace:*",
+    "cordis": "^4.0.0-rc.13",
+    "@skein/plugin-protocols": "workspace:*"
+  },
+  "devDependencies": {
+    "@skein/host": "workspace:*",
+    "@skein/plugin-commands-v2": "workspace:*",
+    "@skein/plugin-schedule": "workspace:*",
+    "@skein/plugin-screen-v2": "workspace:*",
+    "@skein/plugin-status": "workspace:*",
+    "@skein/plugin-storage-fs": "workspace:*",
+    "@skein/plugin-todos": "workspace:*",
+    "@skein/protocol": "workspace:*",
+    "cordis": "4.0.0-rc.13",
+    "@skein/plugin-protocols": "workspace:*"
+  }
+}

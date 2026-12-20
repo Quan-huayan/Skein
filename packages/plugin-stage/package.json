@@ -1,0 +1,33 @@
+{
+  "name": "@skein/plugin-stage",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Flowing UI 舞台节点：引用并挂载有状态表面，管理放置与层级。",
+  "sideEffects": false,
+  "files": ["dist"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": { "build": "tsc -b" },
+  "peerDependencies": {
+    "@skein/plugin-protocols": "workspace:*",
+    "@skein/protocol": "workspace:*",
+    "cordis": "^4.0.0-rc.13"
+  },
+  "devDependencies": {
+    "@skein/host": "workspace:*",
+    "@skein/plugin-commands-v2": "workspace:*",
+    "@skein/plugin-pointer": "workspace:*",
+    "@skein/plugin-protocols": "workspace:*",
+    "@skein/plugin-storage-fs": "workspace:*",
+    "@skein/plugin-workbench": "workspace:*",
+    "@skein/protocol": "workspace:*",
+    "cordis": "4.0.0-rc.13"
+  }
+}

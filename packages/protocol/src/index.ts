@@ -1,5 +1,6 @@
 export * from './types.js'
 export * from './doc.js'
+export * from './node-record.js'
 export * from './events.js'
 export * from './services.js'
 export * from './host.js'

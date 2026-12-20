@@ -12,6 +12,27 @@ export const TOOLBAR_NODE_ID = 'toolbar-main'
 /** 新用户的写作面板：足够宽，不逼用户先拖大。 */
 export const DESK_PLACEMENT = { x: 840, y: 72, w: 576, h: 656 }
 
+/**
+ * 种子里的写作面板位置。
+ *
+ * 桌面（≥1200×700）用右侧留白的默认位置；窄视口（手机、竖屏、小窗口）
+ * 如果还用 (840, 72) 会直接落在屏幕外，第一次新建笔记就看不到编辑器，
+ * 所以按视口铺满。位置只在新建 vault 时算一次，之后布局归用户。
+ */
+function seedDeskPlacement(): { x: number; y: number; w: number; h: number } {
+  if (typeof window === 'undefined') return { ...DESK_PLACEMENT }
+  const { innerWidth, innerHeight } = window
+  if (!innerWidth || (innerWidth >= 1200 && innerHeight >= 700)) {
+    return { ...DESK_PLACEMENT }
+  }
+  return {
+    x: 8,
+    y: 64,
+    w: Math.max(280, innerWidth - 16),
+    h: Math.max(320, innerHeight - 72),
+  }
+}
+
 /** screen 层的种子：一个空 desk。它是 Data，用户可以移走、改大小、删掉。 */
 function screenSeed(): { screenRoot: string; nodes: Record<string, Node> } {
   const screen: Node = {
@@ -28,7 +49,7 @@ function screenSeed(): { screenRoot: string; nodes: Record<string, Node> } {
     id: DESK_NODE_ID,
     type: 'desk',
     children: [],
-    placement: { ...DESK_PLACEMENT },
+    placement: seedDeskPlacement(),
   }
   return {
     screenRoot: SCREEN_ROOT_ID,

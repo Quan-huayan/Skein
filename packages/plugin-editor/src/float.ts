@@ -24,7 +24,7 @@ const CSS = `
 .skein-float.is-active { border-color: var(--skein-accent-line); }
 .skein-float > .skein-editor { position: absolute; inset: 0; border: 0; border-radius: 0; box-shadow: none; }
 .skein-float-resize { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px;
-  cursor: nwse-resize; z-index: 2; opacity: .45;
+  cursor: nwse-resize; touch-action: none; z-index: 2; opacity: .45;
   background: linear-gradient(135deg, transparent 52%, var(--skein-border-strong) 53%, var(--skein-border-strong) 60%, transparent 61%); }
 .skein-float:hover .skein-float-resize, .skein-float-resize:hover { opacity: .9; }
 `;
@@ -238,7 +238,12 @@ export class FloatSurface {
 			const moved = Math.hypot(dx, dy) > 6;
 			const edge = this.dockEdgeAt(upEvent.clientX, upEvent.clientY);
 			this.hideDockPreview();
-			if (this.drag.kind === "move" && moved && edge) {
+			if (!moved) {
+				this.drag = null;
+				cleanup();
+				return;
+			}
+			if (this.drag.kind === "move" && edge) {
 				this.drag = null;
 				cleanup();
 				this.options.onDock?.(this.options.editorId, edge);

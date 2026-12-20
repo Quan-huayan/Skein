@@ -1,0 +1,30 @@
+{
+  "name": "@skein/plugin-export-pdf",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "将笔记渲染成打印友好的页面并导出 PDF（浏览器 / WebView 的打印到 PDF）。",
+  "sideEffects": false,
+  "files": ["dist"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "peerDependencies": {
+    "@skein/protocol": "workspace:*",
+    "@skein/plugin-text": "workspace:*",
+    "cordis": "^4.0.0-rc.13"
+  },
+  "devDependencies": {
+    "@skein/protocol": "workspace:*",
+    "@skein/plugin-text": "workspace:*",
+    "cordis": "4.0.0-rc.13"
+  }
+}

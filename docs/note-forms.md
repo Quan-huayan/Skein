@@ -16,6 +16,8 @@
 
 - 卡片右上角的形态按钮按 `card → compact → node → sticky → folder → preview → cover → card` 循环。
 - 形态按钮是普通 `button`，有 tooltip / `aria-label`；指针事件不会触发卡片拖动。
+- 节点 / 紧凑形态的右上角按钮在指针设备上默认隐藏，hover / focus 时才露出；连接短语节点默认是低对比度标签，hover 才亮。
+- 新笔记 / 首次从 md 铺开的笔记默认使用 `card`，可在「设置 → 笔记」的 `note.defaultForm` 改默认形态；已有节点的形态不会被改写。
 - 连接 port、双击/单击打开笔记、拖拽、连接、搜索跳转在所有形态下都保留。
 - `sticky` 用暖色底 + 右下折角；正文仍是纯文本预览，不跑 Markdown hydration。
 - `folder` 用左上文件夹标签 + 摘要/路径，视觉上像一个入口而不是普通卡片。
@@ -43,7 +45,7 @@
 
 ## 实现
 
-- `packages/plugin-text/src/service.ts`：`NoteForm`、`NOTE_FORM_SIZES`、`noteFormOf`；`(note, card)` 的 `measure` 按形态取尺寸，`renderCard` 按形态渲染。
+- `packages/plugin-text/src/service.ts`：`NoteForm`、`NOTE_FORM_SIZES`、`noteFormOf`；`(note, card)` 的 `measure` 按形态取尺寸，`renderCard` 按形态渲染。`createNote` / 首次铺卡读取 `note.defaultForm`；节点 / 紧凑形态在 `@media (hover: hover)` 下隐藏角标按钮。
 - 形态按钮直接调 `ctx.commands.run({ plugin: 'text', name: 'form' })`，不新开组件。
 - `plainPreview` 只做纯文本降级；`firstImageSource` 只找第一张图。
 - 新增 4 个测试：切五种形态并同步 placement、右上角按钮循环、未知形态拒绝 / UUID 定位、概念节点短圆长胶囊。
@@ -53,3 +55,18 @@
 - 形态不是角色：不新增 `(note, compact)` 之类 adapter；父容器仍是 canvas，role 仍是 `card`。这样拖进 toolbar 仍然是 `shortcut`，不破坏「角色由上下文派生」。
 - 不提供右键菜单；形态按钮是可见入口。
 - 形态尺寸是默认值，不是硬约束；后续如果要“按尺寸自动变形”，可以在 `noteFormOf` 之外加 `auto`，但这轮没有做。
+
+## 连接短语的形态（2026-12-15）
+
+连接短语节点（`type: link`）也有自己的形态，存在 `node.state.link.form`，与笔记的 `state.card.form` 分开：
+
+| 形态 | 默认尺寸 | 外观 |
+|---|---|---|
+| `pill` | 自适应宽度 × 34 | 默认的低对比度胶囊，左侧 accent 竖线 |
+| `tag` | 自适应宽度 × 28 | 更紧凑的标签，角标更小 |
+| `card` | 220 × 104 | 关系卡，带「关系」小标题和更大的文字 |
+
+- 节点上的 `◈` 在 pill → tag → card → pill 间循环，写 `node.state.link.form`，并同步 placement 尺寸；不写 md，也不改边的语义。
+- 关系节点插入后直接进入内联编辑：输入框取代内容并选中默认的「关系」；Enter / 失焦提交，Esc 取消。之后双击节点仍可改标签（`double-click` 不再被当作拖拽或点击）。
+- 表单校验：空标签不会写回；`workspace.link.label` 与 `workspace.link.form` 命令是给自动化 / 宏使用的同一入口。
+- 形态是 Data；没有连接短语的节点仍由 `role` 决定布局（list 里是 row，dock 里是 shortcut），不会因形态切换丢失连接。

@@ -1,0 +1,42 @@
+{
+  "name": "@skein/plugin-macro",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "宏系统：功能命令节点、克隆、节点模板 / 宏模板，以及基于 Flowing UI 节点的可复用工作流。",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./service": {
+      "development": "./src/service.ts",
+      "types": "./dist/service.d.ts",
+      "default": "./dist/service.js"
+    },
+    "./ui": {
+      "development": "./src/ui.ts",
+      "types": "./dist/ui.d.ts",
+      "default": "./dist/ui.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "peerDependencies": {
+    "@skein/protocol": "workspace:*",
+    "@skein/plugin-text": "workspace:*",
+    "cordis": "^4.0.0-rc.13"
+  },
+  "devDependencies": {
+    "@skein/protocol": "workspace:*",
+    "@skein/plugin-text": "workspace:*",
+    "cordis": "4.0.0-rc.13"
+  }
+}

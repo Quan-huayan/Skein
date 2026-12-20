@@ -40,6 +40,8 @@ interface Rendered {
 const CLASS: Partial<Record<RoleName, string>> = {
   [ROLE.screen]: 'skein-screen-tree',
   [ROLE.toolbar]: 'skein-topbar',
+  [ROLE.statusbar]: 'skein-statusbar',
+  [ROLE.status]: 'skein-status-item',
   [ROLE.panel]: 'skein-screen-panel',
   [ROLE.split]: 'skein-split',
   [ROLE.stack]: 'skein-pane',
@@ -57,18 +59,36 @@ const CSS = `
 .skein-screen-tree { position: absolute; inset: 0; pointer-events: none; }
 .skein-screen-tree > * { pointer-events: auto; }
 .skein-screen-panel { position: absolute; pointer-events: auto; }
+/* 手机：面板不超出视口；100dvh 会跟着软键盘 / 地址栏变，旧 WebView 退回 vh。 */
+@media (max-width: 760px) {
+  .skein-screen-panel {
+    max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 72px);
+    max-height: calc(100dvh - 72px);
+  }
+}
 .skein-topbar { position: absolute; top: 14px; right: 14px; z-index: 80; display: flex;
-  align-items: center; gap: 2px; padding: 3px; border-radius: var(--skein-radius-m);
+  align-items: center; gap: 2px; max-width: calc(100vw - 28px); padding: 3px;
+  overflow-x: auto; scrollbar-width: none; border-radius: var(--skein-radius-m);
   background: var(--skein-bg-secondary); border: 1px solid var(--skein-border);
   box-shadow: var(--skein-shadow-2); pointer-events: auto; }
+.skein-topbar::-webkit-scrollbar { display: none; }
 .skein-topbar button { height: 30px; display: inline-flex; align-items: center; gap: 6px;
   padding: 0 9px; color: var(--skein-text-muted); background: transparent; border: 0;
   border-radius: var(--skein-radius-s); font: 12px/1 var(--skein-font-ui); cursor: pointer;
+  touch-action: none; user-select: none; -webkit-user-select: none;
   transition: color .12s ease, background .12s ease; }
 .skein-topbar button:hover { color: var(--skein-text); background: var(--skein-bg-hover); }
 .skein-topbar button:focus-visible { outline: 2px solid var(--skein-accent); outline-offset: -2px; }
 .skein-topbar .topbar-icon { font-size: 14px; line-height: 1; opacity: .9; }
 .skein-topbar .topbar-label { line-height: 1; }
+.skein-statusbar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 70;
+  display: flex; align-items: center; gap: 2px; min-height: 28px; padding: 0 10px;
+  overflow-x: auto; scrollbar-width: none; color: var(--skein-text-muted);
+  background: var(--skein-bg-secondary); border-top: 1px solid var(--skein-border);
+  font: 11px/1.3 var(--skein-font-ui); pointer-events: auto; }
+.skein-statusbar::-webkit-scrollbar { display: none; }
+.skein-status-item { display: inline-flex; align-items: center; min-width: 0; flex: none; }
 .skein-screen-split { display: flex; min-width: 0; min-height: 0; flex: 1; }
 .skein-screen-split > .skein-pane { flex: 1 1 0; min-width: 0; min-height: 0; }
 .skein-screen-split > .skein-pane + .skein-pane { border-left: 1px solid var(--skein-border); }
@@ -164,7 +184,14 @@ export class ScreenRenderer {
         return existing
       }
       if (existing) this.destroy(existing)
-      return this.createMounted(node, mounted)
+      const created = this.createMounted(node, mounted)
+      // 首次挂载的容器节点（desk / statusbar）也必须立刻渲染 children；
+      // 之前只在后续 apply 时才补，导致启动时已经存在的子节点要等下一次变更。
+      if (!created.opaque) {
+        this.update(created, node)
+        this.reconcileChildren(created, node)
+      }
+      return created
     }
     if (existing?.opaque) {
       this.destroy(existing)
@@ -274,7 +301,7 @@ export class ScreenRenderer {
 
   private update(rendered: Rendered, node: ProjectedNode): void {
     if (rendered.opaque) return
-    if (node.role === ROLE.panel && !rendered.leaf) {
+    if ((node.role === ROLE.panel || node.role === ROLE.statusbar) && !rendered.leaf) {
       const placement = node.node.placement
       if (placement) {
         rendered.element.style.left = `${placement.x}px`

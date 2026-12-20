@@ -18,7 +18,17 @@ pub struct FsEntry {
 }
 
 pub struct VaultWatcher {
-    _watcher: Mutex<RecommendedWatcher>,
+    inner: Mutex<Option<RecommendedWatcher>>,
+}
+
+impl VaultWatcher {
+    /// 新 watcher 建成功后才替换旧的；失败时旧 watcher 仍继续服务。
+    pub fn replace(&self, app: &AppHandle, vault: &Path) -> Result<(), String> {
+        let watcher = create_watcher(app, vault).map_err(|error| error.to_string())?;
+        let mut inner = self.inner.lock().map_err(|error| error.to_string())?;
+        *inner = Some(watcher);
+        Ok(())
+    }
 }
 
 pub(crate) fn validate_relative(relative: &str) -> Result<PathBuf, String> {
@@ -36,7 +46,7 @@ pub(crate) fn validate_relative(relative: &str) -> Result<PathBuf, String> {
 }
 
 fn vault_path(state: &HostState, relative: &str) -> Result<PathBuf, String> {
-    Ok(state.vault.join(validate_relative(relative)?))
+    Ok(state.current_vault().join(validate_relative(relative)?))
 }
 
 fn relative_path(vault: &Path, path: &Path) -> Option<String> {
@@ -170,7 +180,7 @@ pub(crate) fn collect_entries(vault: &Path, prefix: &str) -> Result<Vec<FsEntry>
 
 #[tauri::command]
 pub fn fs_list(state: State<'_, HostState>, prefix: String) -> Result<Vec<FsEntry>, String> {
-    collect_entries(&state.vault, &prefix)
+    collect_entries(&state.current_vault(), &prefix)
 }
 
 fn emit_event(app: &AppHandle, vault: &Path, event: Event) {
@@ -198,11 +208,12 @@ fn emit_event(app: &AppHandle, vault: &Path, event: Event) {
     let _ = app.emit("fs/change", payload);
 }
 
-pub fn start_watcher(
-    app: AppHandle,
-    vault: PathBuf,
-) -> Result<VaultWatcher, Box<dyn std::error::Error>> {
-    let path = vault.clone();
+fn create_watcher(
+    app: &AppHandle,
+    vault: &Path,
+) -> Result<RecommendedWatcher, Box<dyn std::error::Error>> {
+    let path = vault.to_path_buf();
+    let app = app.clone();
     let mut watcher = RecommendedWatcher::new(
         move |result: Result<Event, notify::Error>| {
             if let Ok(event) = result {
@@ -211,9 +222,17 @@ pub fn start_watcher(
         },
         Config::default(),
     )?;
-    watcher.watch(&vault, RecursiveMode::Recursive)?;
+    watcher.watch(vault, RecursiveMode::Recursive)?;
+    Ok(watcher)
+}
+
+pub fn start_watcher(
+    app: AppHandle,
+    vault: PathBuf,
+) -> Result<VaultWatcher, Box<dyn std::error::Error>> {
+    let watcher = create_watcher(&app, &vault)?;
     Ok(VaultWatcher {
-        _watcher: Mutex::new(watcher),
+        inner: Mutex::new(Some(watcher)),
     })
 }
 

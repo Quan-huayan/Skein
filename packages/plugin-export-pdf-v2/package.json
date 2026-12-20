@@ -1,0 +1,38 @@
+{
+  "name": "@skein/plugin-export-pdf-v2",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "v2 导出 PDF：渲染当前活跃笔记、插图片、打印到系统打印对话框。",
+  "sideEffects": false,
+  "files": ["dist"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": { "build": "tsc -b" },
+  "peerDependencies": {
+    "@skein/plugin-note": "workspace:*",
+    "@skein/plugin-text": "workspace:*",
+    "@skein/protocol": "workspace:*",
+    "cordis": "^4.0.0-rc.13"
+  },
+  "devDependencies": {
+    "@skein/host": "workspace:*",
+    "@skein/plugin-commands-v2": "workspace:*",
+    "@skein/plugin-markdown-view": "workspace:*",
+    "@skein/plugin-meta-sqlite": "workspace:*",
+    "@skein/plugin-note": "workspace:*",
+    "@skein/plugin-protocols": "workspace:*",
+    "@skein/plugin-screen-v2": "workspace:*",
+    "@skein/plugin-settings": "workspace:*",
+    "@skein/plugin-storage-fs": "workspace:*",
+    "@skein/plugin-text": "workspace:*",
+    "@skein/protocol": "workspace:*",
+    "cordis": "4.0.0-rc.13"
+  }
+}

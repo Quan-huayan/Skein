@@ -1,5 +1,5 @@
-import type { FsEntry, FsEvent, FsHost, StoreEntry, StoreHost } from '@skein/protocol'
-import type { HostPrimitives } from './index.js'
+import type { ExternalHost, FsEntry, FsEvent, FsHost, StoreEntry, StoreHost } from '@skein/protocol'
+import type { HostPrimitives, VaultHost } from './index.js'
 
 /** 只依赖最小的 Tauri 调用面，便于在没有 @tauri-apps/api 的环境里类型检查。 */
 export interface TauriApi {
@@ -70,6 +70,12 @@ async function bytesOf(api: TauriApi, path: string): Promise<Uint8Array | null> 
 }
 
 export function createTauriHost(api: TauriApi): HostPrimitives {
+  const external: ExternalHost = {
+    async open(target) {
+      await api.invoke('open_external', { target })
+    },
+  }
+
   const fs: FsHost = {
     read: (path) => bytesOf(api, path),
     async write(path, bytes) {
@@ -111,7 +117,13 @@ export function createTauriHost(api: TauriApi): HostPrimitives {
     },
   }
 
-  return { fs, store }
+  const vaults: VaultHost = {
+    current: () => api.invoke<string>('vault_current'),
+    create: (name) => api.invoke<string>('vault_create', { name }),
+    open: (path) => api.invoke<string>('vault_switch', { path }),
+  }
+
+  return { fs, store, external, vaults }
 }
 
 function matches(pattern: string, event: FsEvent): boolean {

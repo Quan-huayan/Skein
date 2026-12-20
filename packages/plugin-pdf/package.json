@@ -1,0 +1,44 @@
+{
+  "name": "@skein/plugin-pdf",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "PDF 文献管理：vault 内 PDF + 元数据索引、库面板、阅读器与文献笔记。",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./service": {
+      "development": "./src/service.ts",
+      "types": "./dist/service.d.ts",
+      "default": "./dist/service.js"
+    },
+    "./ui": {
+      "development": "./src/ui.ts",
+      "types": "./dist/ui.d.ts",
+      "default": "./dist/ui.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "peerDependencies": {
+    "@skein/protocol": "workspace:*",
+    "@skein/plugin-text": "workspace:*",
+    "cordis": "^4.0.0-rc.13",
+    "@skein/plugin-status": "workspace:*"
+  },
+  "devDependencies": {
+    "@skein/protocol": "workspace:*",
+    "@skein/plugin-text": "workspace:*",
+    "cordis": "4.0.0-rc.13",
+    "@skein/plugin-status": "workspace:*"
+  }
+}

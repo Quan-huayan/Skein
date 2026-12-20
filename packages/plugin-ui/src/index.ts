@@ -12,15 +12,20 @@ import type {
   ScreenMount,
   ScreenMountOptions,
   ScreenNodeMount,
-  ScreenOverlay,
   Size,
   Transform,
   UI,
   ViewState,
   WorkspaceDoc,
+  WorldView,
 } from '@skein/protocol'
 import { absoluteBoxes, computeBoxes, measureNode } from './geometry.js'
-import { placeholderAdapter, registerBuiltins } from './roles.js'
+import {
+  LINK_FORM_ORDER,
+  linkFormOf,
+  placeholderAdapter,
+  registerBuiltins,
+} from './roles.js'
 import { DragService } from './drag.js'
 import { ScreenService } from './screen.js'
 import { ScreenRenderer } from './screen-renderer.js'
@@ -37,6 +42,9 @@ const CSS = `
 .skein-viewport { position: absolute; inset: 0; overflow: hidden; }
 .skein-root { position: absolute; inset: 0; overflow: hidden; background: var(--skein-bg);
   color: var(--skein-text); font: var(--skein-ui-size)/1.45 var(--skein-font-ui); touch-action: none; }
+.skein-root[data-role="list"] { overflow-y: auto !important; overflow-x: hidden !important; touch-action: pan-y;
+  overscroll-behavior: contain; scrollbar-width: thin; }
+.skein-root[data-role="list"] .skein-node[data-role="row"] { cursor: pointer; }
 .skein-grid { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .9; }
 .skein-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
 .skein-node { position: absolute; box-sizing: border-box; }
@@ -52,11 +60,48 @@ const CSS = `
   transform: translate(14px, 14px); }
 .skein-connect-badge.is-target { color: var(--skein-text); border-color: var(--skein-accent);
   box-shadow: 0 0 0 2px var(--skein-accent-soft), var(--skein-shadow-2); }
-.skein-link-node { display: flex; align-items: center; gap: 6px; padding: 0 8px 0 12px;
-  background: var(--skein-bg-secondary); color: var(--skein-text); border: 1px solid var(--skein-border-strong);
-  border-left: 3px solid var(--skein-accent); border-radius: var(--skein-radius-m); font-size: 13px;
-  font-weight: 600; cursor: grab; user-select: none; box-shadow: var(--skein-shadow-1); }
+.skein-row { display: flex; align-items: center; gap: 10px; padding: 0 4px; min-width: 0; }
+.skein-row-glyph { flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; color: var(--skein-text-muted); background: var(--skein-bg-secondary);
+  border: 1px solid var(--skein-border); border-radius: var(--skein-radius-s); font: 12px/1 var(--skein-font-ui); }
+.skein-row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--skein-text); font-size: 13px; font-weight: 550; }
+.skein-row-kind { flex: none; color: var(--skein-text-faint); font-size: 11px; }
+.skein-link-row { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0 4px; }
+.skein-link-row .skein-row-glyph { color: var(--skein-accent); }
+.skein-role-dock { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; touch-action: pan-x; }
+.skein-role-dock::-webkit-scrollbar { display: none; }
+.skein-link-node { display: flex; align-items: center; gap: 6px; padding: 0 7px 0 11px;
+  background: var(--skein-bg-secondary); color: var(--skein-text-muted);
+  border: 1px solid var(--skein-border); border-left: 2px solid var(--skein-accent-line);
+  border-radius: var(--skein-radius-m); font-size: 12.5px; font-weight: 500;
+  cursor: grab; user-select: none; box-shadow: var(--skein-shadow-1); }
+.skein-link-node:hover { color: var(--skein-text); border-color: var(--skein-border-strong);
+  border-left-color: var(--skein-accent); box-shadow: var(--skein-shadow-2); }
 .skein-link-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skein-link-tag { padding: 0 7px 0 9px; font-size: 11.5px; border-radius: var(--skein-radius-s);
+  border-left-width: 1px; }
+.skein-link-tag .skein-link-connect, .skein-link-tag .skein-link-form { width: 18px; height: 18px; font-size: 11px; }
+.skein-link-card { align-items: flex-start; flex-wrap: wrap; align-content: center; padding: 11px 12px;
+  border-radius: var(--skein-radius-l); border-left: 1px solid var(--skein-border-strong);
+  box-shadow: var(--skein-shadow-2); }
+.skein-link-card .skein-link-text { flex: 1 1 100%; order: 2; color: var(--skein-text);
+  font-size: 14px; font-weight: 600; white-space: normal; line-height: 1.35; }
+.skein-link-caption { order: 1; flex: 1 1 80%; color: var(--skein-text-faint); font-size: 10px;
+  letter-spacing: .08em; text-transform: uppercase; }
+.skein-link-form { flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; padding: 0; color: var(--skein-text-faint); background: transparent;
+  border: 0; border-radius: var(--skein-radius-s); font: 11px/1 var(--skein-font-ui); cursor: pointer;
+  opacity: .25; transition: opacity .12s ease, background .12s ease; }
+.skein-link-node:hover .skein-link-form, .skein-link-form:focus-visible { opacity: 1; }
+.skein-link-form:hover { color: var(--skein-text); background: var(--skein-bg-hover); }
+.skein-link-card .skein-link-form, .skein-link-card .skein-link-connect { order: 3; }
+.skein-link-editing { padding: 3px !important; border-color: var(--skein-accent) !important;
+  box-shadow: 0 0 0 3px var(--skein-accent-soft), var(--skein-shadow-2) !important; }
+.skein-link-edit { width: 100%; height: 100%; box-sizing: border-box; padding: 0 8px;
+  color: var(--skein-text); background: var(--skein-bg-input); border: 0; border-radius: var(--skein-radius-s);
+  font: 12.5px/1.2 var(--skein-font-ui); outline: none; }
+.skein-link-edit::selection { background: var(--skein-accent-soft); }
 .skein-link-connect { flex: none; display: inline-flex; align-items: center; justify-content: center;
   width: 22px; height: 22px; padding: 0; color: var(--skein-accent); background: transparent;
   border: 1px solid var(--skein-border); border-radius: var(--skein-radius-s);
@@ -67,26 +112,6 @@ const CSS = `
   padding: 8px 14px; color: var(--skein-text); background: var(--skein-bg-secondary);
   border: 1px solid var(--skein-border-strong); border-radius: 999px; font: 12px/1.4 var(--skein-font-ui);
   box-shadow: var(--skein-shadow-2); pointer-events: none; }
-.skein-connect-backdrop { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center;
-  justify-content: center; background: rgba(0,0,0,.38); backdrop-filter: blur(2px); }
-.skein-connect-popover { display: flex; flex-direction: column; gap: 12px; width: min(400px, calc(100vw - 32px));
-  padding: 20px; background: var(--skein-bg-secondary); color: var(--skein-text);
-  border: 1px solid var(--skein-border-strong); border-radius: var(--skein-radius-l);
-  box-shadow: var(--skein-shadow-3); font: var(--skein-ui-size)/1.55 var(--skein-font-ui); }
-.skein-connect-title { font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
-.skein-connect-input { width: 100%; box-sizing: border-box; color: var(--skein-text); background: var(--skein-bg-input);
-  border: 1px solid var(--skein-border-strong); border-radius: var(--skein-radius-m); padding: 9px 11px;
-  font: 13px/1.4 var(--skein-font-ui); }
-.skein-connect-input:focus { outline: none; border-color: var(--skein-accent); box-shadow: 0 0 0 3px var(--skein-accent-soft); }
-.skein-connect-help { margin: 0; color: var(--skein-text-muted); font-size: 12px; line-height: 1.55; }
-.skein-connect-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.skein-connect-actions button { border-radius: var(--skein-radius-m); padding: 7px 13px;
-  font: 12px/1.2 var(--skein-font-ui); cursor: pointer; }
-.skein-connect-cancel { color: var(--skein-text); background: transparent; border: 1px solid var(--skein-border); }
-.skein-connect-cancel:hover { background: var(--skein-bg-hover); border-color: var(--skein-border-strong); }
-.skein-connect-confirm { color: #fff; background: var(--skein-accent-fill); border: 1px solid var(--skein-accent-fill); }
-.skein-connect-confirm:hover { background: var(--skein-accent-fill-hover); border-color: var(--skein-accent-fill-hover); }
-.skein-connect-confirm:disabled { opacity: .45; cursor: default; }
 .skein-edges { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .skein-edge { fill: none; stroke: var(--skein-border-strong); stroke-width: 2; pointer-events: stroke; cursor: pointer; }
 .skein-edge:hover { stroke: var(--skein-danger); }
@@ -113,6 +138,25 @@ function injectStyle(): void {
   style.id = STYLE_ID
   style.textContent = CSS
   document.head.appendChild(style)
+}
+
+/**
+ * 列表视图只渲染内容叶节点。容器（画布、收纳槽、flow…）不是内容，
+ * 但收纳槽里的项仍按原顺序出现在列表里。
+ */
+function collectListLeaves(node: ProjectedNode, out: string[]): void {
+  if (node.parentId !== null && !node.adapter?.layout) {
+    out.push(node.id)
+    return
+  }
+  for (const child of node.children) collectListLeaves(child, out)
+}
+
+/** 列表按视口宽度重排；用临时投影文档，绝不写回真实 doc。 */
+function listProjectionDoc(doc: WorkspaceDoc, leaves: string[]): WorkspaceDoc {
+  const root = doc.nodes[doc.root]
+  if (!root) return doc
+  return { ...doc, nodes: { ...doc.nodes, [doc.root]: { ...root, children: leaves } } }
 }
 
 class UiCamera implements Camera {
@@ -214,6 +258,9 @@ export class UiService extends Service implements UI {
   private pan: PanState | null = null
   private drag: DragState | null = null
   private doc: WorkspaceDoc | null = null
+  private viewMode: WorldView = 'canvas'
+  /** 列表是阅读面；文档重绘后恢复滚动位置，避免收纳一行就跳回顶部。 */
+  private listScrollTop = 0
   private screenTree: ProjectedNode | null = null
   private screenRenderer: ScreenRenderer | null = null
   private edgeLayer: SVGSVGElement | null = null
@@ -229,8 +276,12 @@ export class UiService extends Service implements UI {
   private connectHover: string | null = null
   private connectBadge: HTMLElement | null = null
   private connectOverlay: HTMLElement | null = null
-  private connectHandle: ScreenOverlay | null = null
   private connectKeydown: ((event: KeyboardEvent) => void) | null = null
+  /** 当前就地编辑的关系节点；同一时间只开一个输入框。 */
+  private labelEditor: { id: NodeId; input: HTMLInputElement; dispose(): void } | null = null
+  /** 插件接管的 screen 节点类型。由 ViewHost 的 mountScreen 统一挂载。 */
+  private readonly screenTypes = new Map<string, ScreenNodeMount>()
+  private screenLeafMount: ((node: Parameters<ScreenNodeMount>[0]) => ReturnType<ScreenNodeMount>) | null = null
   private disposers: Array<() => void> = []
   private persistTimer: ReturnType<typeof setTimeout> | null = null
   private renderTimer: ReturnType<typeof setTimeout> | null = null
@@ -266,6 +317,9 @@ export class UiService extends Service implements UI {
         ) {
           this.preferred.set(id, { x: transform.x, y: transform.y, zoom: transform.zoom })
         }
+      }
+      if (saved?.view === 'list' || saved?.view === 'canvas') {
+        this.viewMode = saved.view
       }
     } catch {
       // ViewState 是 Metadata：坏了只损失视角，不影响正确性。
@@ -307,6 +361,7 @@ export class UiService extends Service implements UI {
   }
 
   unmount(): void {
+    this.cancelLabelEdit()
     for (const dispose of this.disposers.splice(0)) dispose()
     for (const view of this.views.values()) {
       const node = this.tree ? findNode(this.tree, view.el.dataset.nodeId ?? '') : null
@@ -327,22 +382,34 @@ export class UiService extends Service implements UI {
 
   applyDoc(doc: WorkspaceDoc): void {
     this.doc = doc
-    this.tree = project(doc, this.registry, (missing) => {
+    const report = (missing: { node: string; type: string; role: string }): void => {
       this.providerCtx.emit('ui/role-missing', missing)
-    })
+    }
+    const canvasTree = project(doc, this.registry, report)
+    if (this.viewMode === 'list' && canvasTree) {
+      const leaves: string[] = []
+      collectListLeaves(canvasTree, leaves)
+      this.tree = projectFrom(listProjectionDoc(doc, leaves), doc.root, ROLE.list, this.registry, report)
+    } else {
+      this.tree = canvasTree
+    }
     // screen 树的投影从 world 树里独立出来；渲染由 screen renderer 接管（增量 reconcile）。
     this.screenTree =
       doc.screenRoot === undefined
         ? null
-        : projectFrom(doc, doc.screenRoot, ROLE.screen, this.registry, (missing) => {
-            this.providerCtx.emit('ui/role-missing', missing)
-          })
+        : projectFrom(doc, doc.screenRoot, ROLE.screen, this.registry, report)
     this.screenRenderer?.apply(this.screenTree)
     this.syncCameras()
     if (this.rootEl) this.render()
   }
 
   private syncCameras(): void {
+    const rootId = this.doc?.root
+    // 视图切换不丢相机：列表模式只需要 root 也保留，nextPlacement / HUD 还会读它。
+    if (rootId && this.doc?.nodes[rootId] && !this.cameras.has(rootId)) {
+      const initial = this.preferred.get(rootId) ?? { x: 0, y: 0, zoom: 1 }
+      this.cameras.set(rootId, new UiCamera(this, rootId, initial))
+    }
     const available = new Set<string>()
     if (this.tree) {
       walk(this.tree, (node) => {
@@ -354,7 +421,8 @@ export class UiService extends Service implements UI {
       })
     }
     for (const id of [...this.cameras.keys()]) {
-      if (!available.has(id)) this.cameras.delete(id)
+      if (id === rootId) continue
+      if (this.viewMode === 'canvas' && !available.has(id)) this.cameras.delete(id)
     }
   }
 
@@ -369,7 +437,8 @@ export class UiService extends Service implements UI {
     options?: ScreenMountOptions,
   ): ScreenMount {
     this.screenRenderer?.dispose()
-    const renderer = new ScreenRenderer(host, () => null, mount, {
+    this.screenLeafMount = mount
+    const renderer = new ScreenRenderer(host, () => null, (node) => this.mountScreenNode(node), {
       ...options,
       drag: this.dragService,
     })
@@ -383,8 +452,19 @@ export class UiService extends Service implements UI {
         if (this.screenRenderer !== renderer) return
         renderer.dispose()
         this.screenRenderer = null
+        this.screenLeafMount = null
       },
     }
+  }
+
+  /** screen 节点先问插件注册的 renderer，再退给 ViewHost 的 desk/editor/command 宿主。 */
+  private mountScreenNode(node: Parameters<ScreenNodeMount>[0]) {
+    const custom = this.screenTypes.get(node.type)
+    if (custom) {
+      const mounted = custom(node)
+      if (mounted) return mounted
+    }
+    return this.screenLeafMount?.(node) ?? null
   }
 
   private render(): void {
@@ -392,6 +472,10 @@ export class UiService extends Service implements UI {
       clearTimeout(this.renderTimer)
       this.renderTimer = null
     }
+    // 外部 doc 变更会重建整棵 world DOM；输入框也随之作废，先摘掉监听避免 blur 再写一次。
+    this.cancelLabelEdit()
+    const previousRoot = this.rootEl?.querySelector<HTMLElement>('.skein-root') ?? null
+    if (previousRoot?.dataset.role === 'list') this.listScrollTop = previousRoot.scrollTop
     if (!this.rootEl || !this.tree) {
       if (this.rootEl) this.rootEl.replaceChildren()
       return
@@ -412,6 +496,10 @@ export class UiService extends Service implements UI {
     }
     this.recomputeLayout()
     this.buildDom(this.tree, this.rootEl, true)
+    if (this.viewMode === 'list') {
+      const nextRoot = this.rootEl.querySelector<HTMLElement>('.skein-root')
+      if (nextRoot) nextRoot.scrollTop = this.listScrollTop
+    }
     this.paint()
   }
 
@@ -725,6 +813,18 @@ export class UiService extends Service implements UI {
 
   private attachEvents(rootEl: HTMLElement): void {
     const onWheel = (event: WheelEvent) => {
+      // 列表是阅读面：滚轮交给浏览器滚动，不缩放相机。
+      if (this.viewMode === 'list') return
+      // 收纳槽内容超出宽度时，滚轮横向滚动槽，而不是缩放画布。
+      const tray = (event.target as HTMLElement | null)?.closest<HTMLElement>('.skein-role-dock')
+      if (tray && tray.scrollWidth > tray.clientWidth) {
+        const before = tray.scrollLeft
+        tray.scrollLeft += Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY
+        if (tray.scrollLeft !== before) {
+          event.preventDefault()
+          return
+        }
+      }
       const camera = this.rootCamera()
       if (!camera) return
       event.preventDefault()
@@ -736,6 +836,7 @@ export class UiService extends Service implements UI {
     this.disposers.push(() => rootEl.removeEventListener('wheel', onWheel))
 
     const onPointerDown = (event: PointerEvent) => {
+      if (this.viewMode === 'list') return
       if (event.button !== 0) return
       const target = event.target as HTMLElement | null
       const nodeEl = target?.closest<HTMLElement>('[data-node-id]')
@@ -916,15 +1017,29 @@ export class UiService extends Service implements UI {
       rootEl.releasePointerCapture?.(event.pointerId)
       if (moved < 4) this.activateAt(event)
     }
+    const onClick = (event: MouseEvent) => {
+      if (this.viewMode !== 'list') return
+      if (event.button !== 0) return
+      const target = event.target as HTMLElement | null
+      if (target?.closest('button, a, input, textarea, select, [contenteditable="true"]')) return
+      const nodeEl = target?.closest<HTMLElement>('[data-node-id]')
+      const id = nodeEl?.dataset.nodeId
+      if (!id || !this.tree || id === this.tree.id) return
+      const node = findNode(this.tree, id)
+      if (!node || node.adapter?.layout) return
+      this.emitActivate(id)
+    }
     rootEl.addEventListener('pointerdown', onPointerDown)
     rootEl.addEventListener('pointermove', onPointerMove)
     rootEl.addEventListener('pointerup', onPointerUp)
     rootEl.addEventListener('pointercancel', onPointerUp)
+    rootEl.addEventListener('click', onClick)
     this.disposers.push(() => {
       rootEl.removeEventListener('pointerdown', onPointerDown)
       rootEl.removeEventListener('pointermove', onPointerMove)
       rootEl.removeEventListener('pointerup', onPointerUp)
       rootEl.removeEventListener('pointercancel', onPointerUp)
+      rootEl.removeEventListener('click', onClick)
     })
   }
 
@@ -1159,9 +1274,6 @@ export class UiService extends Service implements UI {
     this.connectBadge = null
     this.connectOverlay?.remove()
     this.connectOverlay = null
-    const handle = this.connectHandle
-    this.connectHandle = null
-    handle?.close()
     if (this.connectKeydown) {
       window.removeEventListener('keydown', this.connectKeydown, true)
       this.connectKeydown = null
@@ -1187,87 +1299,108 @@ export class UiService extends Service implements UI {
       this.cancelConnect()
       return
     }
-    this.showConnectComposer(from, to)
+    // 直接落默认关系节点；工作区创建完成后会发 ui/label-edit，
+    // 输入框接管焦点并选中「关系」，用户直接打字即可改名。
+    const label = '关系'
+    const placement = this.linkPlacement(from, to, label)
+    this.providerCtx.emit('ui/connect-intent', {
+      from,
+      to,
+      label,
+      ...(placement ? { placement } : {}),
+    })
+    this.cancelConnect()
   }
 
-  private showConnectComposer(from: NodeId, to: NodeId): void {
-    this.connectOverlay?.remove()
-    this.connectOverlay = null
-    const overlay = this.screen.overlay({
-      label: '建立概念连接',
-      className: 'skein-connect-backdrop',
-      closeOnBackdrop: true,
-      onClose: () => {
-        if (this.connectHandle === overlay) this.connectHandle = null
-        this.cancelConnect()
-      },
-    })
-    this.connectHandle = overlay
-    const popover = document.createElement('form')
-    popover.className = 'skein-connect-popover'
-    popover.setAttribute('role', 'dialog')
-    popover.setAttribute('aria-label', '建立概念连接')
-
-    const title = document.createElement('div')
-    title.className = 'skein-connect-title'
-    title.textContent = '这条连接是什么关系？'
+  /**
+   * 关系节点插入后立刻进入内联编辑。输入框取代节点内容，Enter / 失焦提交，
+   * Esc 取消。提交只发 intent，label 的真相仍由 workspace 写。
+   */
+  editLabel(id: NodeId): void {
+    if (this.labelEditor?.id === id) {
+      this.labelEditor.input.focus()
+      return
+    }
+    this.cancelLabelEdit()
+    const node = this.doc?.nodes[id]
+    const view = this.views.get(id)
+    if (!node || node.type !== 'link' || !view) return
 
     const input = document.createElement('input')
-    input.className = 'skein-connect-input'
     input.type = 'text'
-    input.placeholder = '连接短语，例如：包含、导致、用于…'
+    input.className = 'skein-link-edit'
+    input.value = node.label ?? ''
     input.autocomplete = 'off'
     input.spellcheck = false
+    input.setAttribute('aria-label', '修改关系短语')
+    input.addEventListener('pointerdown', (event) => event.stopPropagation())
+    input.addEventListener('dblclick', (event) => event.stopPropagation())
+    view.el.classList.add('skein-link-editing')
+    view.el.replaceChildren(input)
 
-    const help = document.createElement('p')
-    help.className = 'skein-connect-help'
-    help.textContent = '会创建一个连接短语节点，再从它继续连到其它概念。'
-
-    const actions = document.createElement('div')
-    actions.className = 'skein-connect-actions'
-    const cancel = document.createElement('button')
-    cancel.type = 'button'
-    cancel.className = 'skein-connect-cancel'
-    cancel.textContent = '取消'
-    const confirm = document.createElement('button')
-    confirm.type = 'submit'
-    confirm.className = 'skein-connect-confirm'
-    confirm.textContent = '连接'
-    confirm.disabled = true
-    actions.append(cancel, confirm)
-    popover.append(title, input, help, actions)
-    overlay.element.append(popover)
-
-    const close = () => this.cancelConnect()
-    const submit = (): void => {
-      const label = input.value.trim()
-      if (!label) return
-      const placement = this.linkPlacement(from, to, label)
-      this.providerCtx.emit('ui/connect-intent', {
-        from,
-        to,
-        label,
-        ...(placement ? { placement } : {}),
-      })
-      this.cancelConnect()
+    let settled = false
+    const settle = (commit: boolean): void => {
+      if (settled) return
+      settled = true
+      input.removeEventListener('keydown', onKeyDown)
+      input.removeEventListener('blur', onBlur)
+      if (this.labelEditor?.id === id) this.labelEditor = null
+      view.el.classList.remove('skein-link-editing')
+      const next = input.value.trim()
+      if (commit && next && next !== (node.label ?? '')) {
+        this.providerCtx.emit('ui/label-intent', { id, label: next })
+      } else {
+        this.invalidate()
+      }
     }
-
-    input.addEventListener('input', () => {
-      confirm.disabled = input.value.trim() === ''
-    })
-    popover.addEventListener('keydown', (event) => {
+    const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
-        close()
+        settle(false)
+        return
       }
+      if (event.key === 'Enter') {
+        event.preventDefault()
+        event.stopPropagation()
+        settle(true)
+      }
+    }
+    const onBlur = (): void => settle(true)
+    input.addEventListener('keydown', onKeyDown)
+    input.addEventListener('blur', onBlur)
+    this.labelEditor = {
+      id,
+      input,
+      dispose: () => {
+        settled = true
+        input.removeEventListener('keydown', onKeyDown)
+        input.removeEventListener('blur', onBlur)
+      },
+    }
+    queueMicrotask(() => {
+      if (!input.isConnected) return
+      input.focus()
+      input.select()
     })
-    cancel.addEventListener('click', close)
-    popover.addEventListener('submit', (event) => {
-      event.preventDefault()
-      submit()
-    })
-    input.focus()
+  }
+
+  private cancelLabelEdit(): void {
+    const editor = this.labelEditor
+    if (!editor) return
+    this.labelEditor = null
+    editor.dispose()
+    const view = this.views.get(editor.id)
+    view?.el.classList.remove('skein-link-editing')
+  }
+
+  cycleLinkForm(id: NodeId): void {
+    const node = this.doc?.nodes[id]
+    if (!node || node.type !== 'link') return
+    const current = linkFormOf(node)
+    const index = LINK_FORM_ORDER.indexOf(current)
+    const next = LINK_FORM_ORDER[(index + 1) % LINK_FORM_ORDER.length] ?? 'pill'
+    this.providerCtx.emit('ui/link-form-intent', { id, form: next })
   }
 
   private linkPlacement(from: NodeId, to: NodeId, label: string): Box | undefined {
@@ -1306,6 +1439,39 @@ export class UiService extends Service implements UI {
     }
   }
 
+  registerScreenType(type: string, mount: ScreenNodeMount): () => void {
+    if (!type) throw new Error('screen node type 不能为空')
+    if (this.screenTypes.has(type)) throw new Error(`screen node type 重复注册：${type}`)
+    this.screenTypes.set(type, mount)
+    // 已挂载的 screen 树里可能已经有这个类型；立刻重放一次，让 leaf 接管 DOM。
+    this.screenRenderer?.apply(this.screenTree)
+    return () => {
+      if (this.screenTypes.get(type) !== mount) return
+      this.screenTypes.delete(type)
+      this.screenRenderer?.apply(this.screenTree)
+    }
+  }
+
+  view(): WorldView {
+    return this.viewMode
+  }
+
+  setView(view: WorldView): void {
+    if (view !== 'canvas' && view !== 'list') return
+    if (this.viewMode === view) return
+    this.viewMode = view
+    this.dirtyView = true
+    this.drag = null
+    this.pan = null
+    this.providerCtx.emit('ui/view', { view })
+    if (this.doc) this.applyDoc(this.doc)
+    if (this.persistTimer !== null) clearTimeout(this.persistTimer)
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = null
+      void this.flushViewState()
+    }, PERSIST_DEBOUNCE_MS)
+  }
+
   async flushViewState(): Promise<void> {
     if (this.persistTimer !== null) {
       clearTimeout(this.persistTimer)
@@ -1316,7 +1482,7 @@ export class UiService extends Service implements UI {
     const cameras: Record<string, Transform> = {}
     for (const [id, camera] of this.cameras) cameras[id] = camera.transform()
     this.writeChain = this.writeChain
-      .then(() => this.writeViewState({ cameras }))
+      .then(() => this.writeViewState({ cameras, view: this.viewMode }))
       .catch(() => undefined)
     return this.writeChain
   }
@@ -1340,12 +1506,20 @@ export class UiService extends Service implements UI {
 export const name = 'ui'
 export const inject = ['meta']
 export { ScreenService } from './screen.js'
+export {
+  LINK_FORM_LABELS,
+  LINK_FORM_ORDER,
+  LINK_FORM_SIZES,
+  linkFormOf,
+} from './roles.js'
 
 export async function apply(ctx: Context): Promise<void> {
   const screen = new ScreenService(ctx)
   const drag = new DragService(ctx)
   const service = new UiService(ctx, screen, drag)
   await service.loadViewState()
+  // 工作区插入关系节点后，让输入框直接接过光标；插件不需要知道别处的 DOM。
+  ctx.on('ui/label-edit', (event) => service.editLabel(event.id))
   ctx.effect(() => () => {
     service.dispose()
     screen.dispose()

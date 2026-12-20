@@ -1,0 +1,31 @@
+{
+  "name": "@skein/plugin-protocols",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "节点归属与阐释协议：owner 绑定节点、协议注册与 role 解析、节点持久化。",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "peerDependencies": {
+    "@skein/protocol": "workspace:*",
+    "cordis": "^4.0.0-rc.13"
+  },
+  "devDependencies": {
+    "@skein/protocol": "workspace:*",
+    "cordis": "4.0.0-rc.13",
+    "@skein/plugin-storage-fs": "workspace:*"
+  }
+}

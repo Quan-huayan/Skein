@@ -1,0 +1,30 @@
+{
+  "name": "@skein/plugin-todos",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "待办管理：vault 内持久化 TODO 列表、面板与状态栏摘要。",
+  "sideEffects": false,
+  "files": ["dist"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "peerDependencies": {
+    "@skein/protocol": "workspace:*",
+    "@skein/plugin-status": "workspace:*",
+    "cordis": "^4.0.0-rc.13"
+  },
+  "devDependencies": {
+    "@skein/protocol": "workspace:*",
+    "@skein/plugin-status": "workspace:*",
+    "cordis": "4.0.0-rc.13"
+  }
+}

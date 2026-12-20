@@ -13,6 +13,10 @@ const DEFAULT_SIZE: Record<string, Size> = {
 
 export const DOCK_PADDING = 8
 export const DOCK_GAP = 8
+export const LIST_PADDING = 20
+export const LIST_TOP = 64
+export const LIST_GAP = 10
+export const LIST_MAX_WIDTH = 960
 
 export function defaultSize(role: RoleName): Size {
   return DEFAULT_SIZE[role] ?? { w: 200, h: 120 }
@@ -62,11 +66,18 @@ export function computeBoxes(root: ProjectedNode, viewport: Size): Map<string, B
       return
     }
     if (layout === 'flow') {
-      let y = 0
+      // list 是居中的纵向阅读列；普通 flow 仍保持贴边堆叠。
+      const list = node.role === 'list'
+      const padding = list ? LIST_PADDING : 0
+      const gap = list ? LIST_GAP : DOCK_GAP
+      const usable = Math.max(0, box.w - padding * 2)
+      const width = list ? Math.min(usable, LIST_MAX_WIDTH) : usable
+      const left = list ? padding + Math.max(0, (usable - width) / 2) : 0
+      let y = list ? LIST_TOP : 0
       for (const child of node.children) {
-        const size = measureNode(child, { availW: box.w, availH: box.h })
-        visit(child, { x: 0, y, w: size.w, h: size.h })
-        y += size.h + DOCK_GAP
+        const size = measureNode(child, { availW: width, availH: box.h })
+        visit(child, { x: left, y, w: list ? width : size.w, h: size.h })
+        y += size.h + gap
       }
       return
     }

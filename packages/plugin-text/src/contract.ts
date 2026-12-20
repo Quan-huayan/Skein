@@ -56,6 +56,8 @@ export interface NoteSaveOptions {
 export interface NoteHost {
 	note(id: EntityId): NoteView | undefined;
 	pathOf(id: EntityId): string | undefined;
+	/** 以给定正文新建一篇笔记并放回画布；用于 PDF 文献页、模板和宏。 */
+	create(options?: { title?: string; source?: string }): Promise<{ id: EntityId; path: string }>;
 	/** 读当前磁盘内容 + hash；视图层不直接碰 vault fs。 */
 	readNote(id: EntityId): Promise<{ source: string; hash: Hash } | null>;
 	saveNote(

@@ -9,19 +9,15 @@ import {
 	type ViewUpdate,
 } from "@codemirror/view";
 import {
-	hydrateMarkdown,
 	type NoteHost,
 	type ParsedBlock,
 	parseBlocks,
-	renderMarkdown,
 	snippet,
 } from "@skein/plugin-text";
 import type { EntityId, Hash, Screen, StorageEvent } from "@skein/protocol";
 import { basicSetup } from "codemirror";
 import type { Context } from "cordis";
 import type { EditSession, SessionStatus } from "./session.js";
-
-export type EditorMode = "edit" | "split" | "preview";
 
 export interface EditorViewOptions {
 	ctx: Context;
@@ -43,7 +39,7 @@ const CSS = `
   box-shadow: var(--skein-shadow-3); container-type: inline-size;
   font: var(--skein-ui-size)/1.5 var(--skein-font-ui); }
 .skein-editor-head { display: flex; align-items: flex-start; gap: 12px; padding: 11px 14px 9px;
-  background: var(--skein-bg); border-bottom: 1px solid var(--skein-border); }
+  background: var(--skein-bg); border-bottom: 1px solid var(--skein-border); touch-action: none; }
 .skein-editor-heading { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .skein-editor-title { margin: 0; font-size: 14px; line-height: 1.3; font-weight: 600;
   letter-spacing: -.005em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -79,14 +75,10 @@ const CSS = `
 .skein-editor-menu button.is-danger { color: var(--skein-danger); }
 .skein-editor-menu button.is-danger:hover { background: var(--skein-danger-soft); }
 .skein-editor-menu-sep { height: 1px; margin: 4px 6px; background: var(--skein-border); }
-.skein-editor-modes { display: flex; padding: 2px; background: var(--skein-bg-alt);
-  border: 1px solid var(--skein-border); border-radius: var(--skein-radius-m); }
 .skein-editor-tab { color: var(--skein-text-muted); background: none; border: 0;
   border-radius: var(--skein-radius-s); padding: 4px 9px; font: 11.5px/1.2 var(--skein-font-ui);
   cursor: pointer; transition: color .12s ease, background .12s ease; }
 .skein-editor-tab:hover { color: var(--skein-text); }
-.skein-editor-tab.is-active { color: var(--skein-text); background: var(--skein-bg-elevated);
-  box-shadow: var(--skein-shadow-1); }
 .skein-editor-icon { display: inline-flex; align-items: center; justify-content: center; width: 27px;
   height: 27px; color: var(--skein-text-muted); background: none; border: 1px solid transparent;
   border-radius: var(--skein-radius-s); font: 12px/1 var(--skein-font-ui); cursor: pointer;
@@ -105,9 +97,6 @@ const CSS = `
 .skein-editor-body { position: relative; flex: 1; min-height: 0; display: flex; }
 .skein-editor-pane { flex: 1; min-width: 0; min-height: 0; }
 .skein-editor-cm { overflow: hidden; }
-.skein-editor-cm[hidden], .skein-editor-preview[hidden] { display: none; }
-.skein-editor-body[data-mode="split"] .skein-editor-cm { flex: 1 1 50%; border-right: 1px solid var(--skein-border); }
-.skein-editor-body[data-mode="split"] .skein-editor-preview { flex: 1 1 50%; }
 .skein-editor-cm .cm-editor { height: 100%; background: transparent; color: var(--skein-text); }
 .skein-editor-cm .cm-scroller { overflow: auto; padding: 0 0 80px;
   font-family: var(--skein-font-text); font-size: var(--skein-text-size); line-height: 1.7; }
@@ -128,9 +117,6 @@ const CSS = `
   border-radius: var(--skein-radius-s); padding: 3px 7px; font: 11.5px/1.4 var(--skein-font-ui); }
 .skein-editor-cm .cm-search button { cursor: pointer; }
 .skein-editor-cm .cm-search label { color: var(--skein-text-muted); font-size: 11px; }
-.skein-editor-preview { overflow: auto; padding: 30px 34px 90px; color: var(--skein-text);
-  font-family: var(--skein-font-text); font-size: var(--skein-text-size); line-height: 1.7; }
-.skein-editor-prose { max-width: 720px; margin: 0 auto; }
 .skein-markdown { color: var(--skein-text); }
 .cm-lp-block { margin: 2px 0 14px; white-space: normal; }
 .cm-lp-block > :first-child { margin-top: 0; }
@@ -161,6 +147,34 @@ const CSS = `
   border: 1px solid var(--skein-border); border-radius: var(--skein-radius-m);
   padding: 14px 16px; overflow: auto; line-height: 1.55; }
 .skein-markdown pre code { border: 0; background: none; padding: 0; color: var(--skein-text); font-size: .86em; }
+.skein-md-code { margin: 0 0 1em; background: var(--skein-bg-alt); border: 1px solid var(--skein-border);
+  border-radius: var(--skein-radius-m); overflow: hidden; }
+.skein-md-code-head { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 5px 8px 5px 12px; border-bottom: 1px solid var(--skein-border); background: var(--skein-bg-secondary); }
+.skein-md-code-lang { color: var(--skein-text-faint); font: 10px/1.4 var(--skein-font-mono);
+  letter-spacing: .06em; text-transform: uppercase; }
+.skein-md-copy { flex: none; height: 22px; padding: 0 7px; color: var(--skein-text-muted);
+  background: transparent; border: 1px solid var(--skein-border); border-radius: var(--skein-radius-s);
+  font: 10.5px/1 var(--skein-font-ui); cursor: pointer; }
+.skein-md-copy:hover { color: var(--skein-text); background: var(--skein-bg-hover); border-color: var(--skein-border-strong); }
+.skein-md-copy[data-copied="true"] { color: var(--skein-success); border-color: var(--skein-success); }
+.skein-md-copy[data-copied="false"] { color: var(--skein-danger); border-color: var(--skein-danger); }
+.skein-md-code pre { margin: 0; border: 0; border-radius: 0; padding: 12px 14px; background: transparent; }
+.skein-md-code pre code { border: 0; background: none; padding: 0; color: var(--skein-text);
+  font: .86em/1.6 var(--skein-font-mono); }
+.skein-md-code .hljs-comment, .skein-md-code .hljs-quote { color: var(--skein-text-faint); font-style: italic; }
+.skein-md-code .hljs-keyword, .skein-md-code .hljs-selector-tag, .skein-md-code .hljs-literal,
+.skein-md-code .hljs-doctag, .skein-md-code .hljs-section { color: var(--skein-accent); }
+.skein-md-code .hljs-string, .skein-md-code .hljs-regexp, .skein-md-code .hljs-symbol,
+.skein-md-code .hljs-bullet, .skein-md-code .hljs-addition { color: var(--skein-success); }
+.skein-md-code .hljs-number, .skein-md-code .hljs-params { color: var(--skein-warning); }
+.skein-md-code .hljs-title, .skein-md-code .hljs-title.function_, .skein-md-code .hljs-title.class_,
+.skein-md-code .hljs-built_in, .skein-md-code .hljs-type, .skein-md-code .hljs-attr,
+.skein-md-code .hljs-attribute, .skein-md-code .hljs-variable { color: var(--skein-accent-hover); }
+.skein-md-code .hljs-tag, .skein-md-code .hljs-name, .skein-md-code .hljs-selector-id,
+.skein-md-code .hljs-selector-class, .skein-md-code .hljs-meta { color: var(--skein-danger); }
+.skein-md-code .hljs-emphasis { font-style: italic; }
+.skein-md-code .hljs-strong { font-weight: 650; }
 .skein-markdown blockquote { margin: 0 0 1em; padding: .2em 0 .2em 1em;
   border-left: 3px solid var(--skein-border-strong); background: transparent;
   border-radius: 0 var(--skein-radius-m) var(--skein-radius-m) 0; color: var(--skein-text-muted); }
@@ -351,22 +365,16 @@ export class EditorView {
 	private readonly pathEl: HTMLButtonElement;
 	private readonly statusEl: HTMLElement;
 	private readonly saveBtn: HTMLButtonElement;
-	private readonly modeButtons = new Map<EditorMode, HTMLButtonElement>();
 	private moreButton: HTMLButtonElement | null = null;
 	private moreMenu: HTMLElement | null = null;
 	private offMenuDoc: (() => void) | null = null;
-	private readonly body: HTMLElement;
 	private readonly cmHost: HTMLElement;
-	private readonly previewHost: HTMLElement;
 	private readonly blocksEl: HTMLDetailsElement;
 	private readonly blocksHost: HTMLElement;
 	private readonly blocksCountEl: HTMLElement;
 	private view: CodeMirror | null = null;
 	private renameInput: HTMLInputElement | null = null;
-	private mode: EditorMode = "edit";
-	private timer: ReturnType<typeof setTimeout> | null = null;
 	private blocksTimer: ReturnType<typeof setTimeout> | null = null;
-	private pendingMode: EditorMode | null = null;
 	private readonly unwatch: () => void;
 	private readonly unsubscribe: () => void;
 	private disposed = false;
@@ -404,24 +412,6 @@ export class EditorView {
 
 		const actions = document.createElement("div");
 		actions.className = "skein-editor-actions";
-		const modes = document.createElement("div");
-		modes.className = "skein-editor-modes";
-		modes.setAttribute("role", "tablist");
-		for (const [mode, label] of [
-			["edit", "编辑"],
-			["split", "分栏"],
-			["preview", "预览"],
-		] as const) {
-			const button = document.createElement("button");
-			button.type = "button";
-			button.className = "skein-editor-tab";
-			button.textContent = label;
-			button.dataset.mode = mode;
-			button.setAttribute("role", "tab");
-			button.addEventListener("click", () => this.setMode(mode));
-			modes.append(button);
-			this.modeButtons.set(mode, button);
-		}
 		const undoBtn = this.iconButton("↶", "撤销（Mod-Z）", () => {
 			if (this.view) undo(this.view);
 		});
@@ -448,7 +438,6 @@ export class EditorView {
 		const close = this.iconButton("✕", "关闭编辑器", () => options.onClose());
 		this.moreButton = more;
 		actions.append(
-			modes,
 			undoBtn,
 			redoBtn,
 			findBtn,
@@ -463,10 +452,7 @@ export class EditorView {
 		body.className = "skein-editor-body";
 		const cmHost = document.createElement("div");
 		cmHost.className = "skein-editor-pane skein-editor-cm";
-		const previewHost = document.createElement("div");
-		previewHost.className = "skein-editor-pane skein-editor-preview";
-		previewHost.hidden = true;
-		body.append(cmHost, previewHost);
+		body.append(cmHost);
 
 		const blocks = document.createElement("details");
 		blocks.className = "skein-editor-blocks";
@@ -492,9 +478,7 @@ export class EditorView {
 		this.pathEl = path;
 		this.statusEl = status;
 		this.saveBtn = save;
-		this.body = body;
 		this.cmHost = cmHost;
-		this.previewHost = previewHost;
 		this.blocksEl = blocks;
 		this.blocksHost = list;
 		this.blocksCountEl = blocksCount;
@@ -554,7 +538,6 @@ export class EditorView {
 	private afterChange(): void {
 		const source = this.view?.state.doc.toString();
 		if (source === undefined) return;
-		if (this.mode !== "edit") this.schedulePreview(source);
 		if (this.blocksTimer !== null) clearTimeout(this.blocksTimer);
 		this.blocksTimer = setTimeout(() => {
 			this.blocksTimer = null;
@@ -663,17 +646,11 @@ export class EditorView {
 	}
 
 	async load(): Promise<void> {
-		const { ctx, text, noteId } = this.options;
+		const { text, noteId } = this.options;
 		const note = text.note(noteId);
 		if (!note) throw new Error(`未知笔记：${noteId}`);
 		this.createEditor();
 		this.renderBlocks(this.view?.state.doc.toString() ?? "");
-		const defaultMode = await ctx.settings.get<EditorMode>("editor.mode");
-		const previewDefault =
-			(await ctx.settings.get<boolean>("editor.preview")) === true;
-		this.setMode(
-			this.pendingMode ?? defaultMode ?? (previewDefault ? "preview" : "edit"),
-		);
 		await this.maybeRestoreDraft();
 	}
 
@@ -682,20 +659,11 @@ export class EditorView {
 		if (!state) throw new Error("编辑会话还没准备好");
 		this.view = new CodeMirror({ state, parent: this.cmHost });
 		this.options.session.attach(this);
-		this.options.session.bindMode(this.view, () => this.cycleMode());
 		this.applyStatus({
 			text: this.options.session.deleted ? "文件缺失" : "已打开",
 			dirty: this.options.session.dirty,
 			error: this.options.session.deleted,
 		});
-	}
-
-	private schedulePreview(source: string): void {
-		if (this.timer !== null) clearTimeout(this.timer);
-		this.timer = setTimeout(() => {
-			this.timer = null;
-			void this.renderPreview(source);
-		}, 180);
 	}
 
 	private setStatus(text: string, dirty = false, error = false): void {
@@ -705,99 +673,8 @@ export class EditorView {
 		this.saveBtn.classList.toggle("is-dirty", dirty);
 	}
 
-	setMode(mode: EditorMode): void {
-		this.mode = mode;
-		this.pendingMode = mode;
-		this.body.dataset.mode = mode;
-		this.cmHost.hidden = mode === "preview";
-		this.previewHost.hidden = mode === "edit";
-		for (const [key, button] of this.modeButtons) {
-			button.classList.toggle("is-active", key === mode);
-			button.setAttribute("aria-selected", String(key === mode));
-		}
-		if (mode !== "edit" && this.view) {
-			void this.renderPreview(this.view.state.doc.toString());
-		}
-		if (mode === "preview") this.previewHost.focus();
-		else this.view?.requestMeasure();
-	}
-
-	private cycleMode(): void {
-		const next: Record<EditorMode, EditorMode> = {
-			edit: "split",
-			split: "preview",
-			preview: "edit",
-		};
-		this.setMode(next[this.mode]);
-	}
-
 	focus(): void {
-		if (this.mode === "preview") this.previewHost.focus();
-		else this.view?.focus();
-	}
-
-	private async renderPreview(source: string): Promise<void> {
-		const prose = document.createElement("div");
-		prose.className = "skein-editor-prose skein-markdown";
-		prose.innerHTML = renderMarkdown(source);
-		this.previewHost.replaceChildren(prose);
-		await hydrateMarkdown(prose, {
-			assetUrl: (src) => this.options.text.assets.url(src),
-			openImage: (src) => this.openImage(src),
-			toggleTask: (line, checked) => this.toggleTask(line, checked),
-			openWikilink: (target) => this.openWikilink(target),
-			embed: (target, depth) =>
-				Promise.resolve(this.options.text.embedHtml(target, depth)),
-			onLine: (line) => this.gotoLine(line),
-			calloutFolded: (key) =>
-				this.options.text.calloutFolded(this.options.noteId, key),
-			toggleCallout: (key, folded) => {
-				void this.options.text.setCalloutFolded(
-					this.options.noteId,
-					key,
-					folded,
-				);
-			},
-		});
-	}
-
-	private async openImage(src: string): Promise<void> {
-		const overlay = this.options.screen.overlay({
-			label: "图片",
-			className: "skein-lightbox",
-			closeOnBackdrop: true,
-		});
-		const img = document.createElement("img");
-		img.alt = src;
-		const url = await this.options.text.assets.url(src);
-		if (url) img.src = url;
-		overlay.element.append(img);
-	}
-
-	private openWikilink(target: string): void {
-		const id = this.options.text.resolveLink(target);
-		if (!id) {
-			this.options.screen.toast(`找不到笔记：${target}`);
-			return;
-		}
-		void this.options.ctx.commands.run({
-			plugin: "text",
-			name: "open",
-			args: { id },
-		});
-	}
-
-	private gotoLine(line: number): void {
-		if (!this.view) return;
-		const doc = this.view.state.doc;
-		const clamped = Math.max(1, Math.min(doc.lines, line + 1));
-		const pos = doc.line(clamped).from;
-		this.view.dispatch({ selection: { anchor: pos }, scrollIntoView: true });
-		this.view.focus();
-	}
-
-	private toggleTask(lineNumber: number, checked: boolean): void {
-		this.options.session.toggleTask(lineNumber, checked);
+		this.view?.focus();
 	}
 
 	private async save(forceSnapshot: boolean): Promise<boolean> {
@@ -1114,7 +991,6 @@ export class EditorView {
 	dispose(): void {
 		if (this.disposed) return;
 		this.disposed = true;
-		if (this.timer !== null) clearTimeout(this.timer);
 		if (this.blocksTimer !== null) clearTimeout(this.blocksTimer);
 		this.unsubscribe();
 		this.unwatch();

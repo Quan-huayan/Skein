@@ -42,6 +42,36 @@
     },
     {
       "path": "../plugin-i18n"
+    },
+    {
+      "path": "../plugin-organize"
+    },
+    {
+      "path": "../plugin-status"
+    },
+    {
+      "path": "../plugin-ai"
+    },
+    {
+      "path": "../plugin-todos"
+    },
+    {
+      "path": "../plugin-schedule"
+    },
+    {
+      "path": "../plugin-pdf"
+    },
+    {
+      "path": "../plugin-export-pdf"
+    },
+    {
+      "path": "../plugin-macro"
+    },
+    {
+      "path": "../plugin-entry"
+    },
+    {
+      "path": "../plugin-protocols"
     }
   ]
 }

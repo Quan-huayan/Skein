@@ -58,6 +58,22 @@ describe('笔记节点的多形态', () => {
     expect(body).toContain('☑ 完成')
   })
 
+  it('新笔记默认用卡片；修改设置后新建节点采用所选默认形态', async () => {
+    harness = await bootUi({})
+    await harness.app.ctx.commands.run({ plugin: 'text', name: 'create' })
+    await waitFor(() => noteNodes(harness!).length === 1)
+    expect((noteNodes(harness!)[0]?.state?.card as { form?: string } | undefined)?.form).toBeUndefined()
+    expect(document.querySelector('.skein-card')?.getAttribute('data-form')).toBe('card')
+
+    await harness.app.ctx.settings.set('note.defaultForm', 'node')
+    await harness.app.ctx.commands.run({ plugin: 'text', name: 'create' })
+    await waitFor(() => noteNodes(harness!).length === 2)
+    const created = noteNodes(harness!).at(-1)!
+    expect(created.state?.card).toMatchObject({ form: 'node' })
+    expect(created.placement).toMatchObject(conceptNodeSize('未命名笔记'))
+    await waitFor(() => document.querySelectorAll('.skein-card[data-form="node"]').length === 1)
+  })
+
   it('未知形态直接拒绝；笔记 UUID 也能定位节点', async () => {
     const id = await boot()
     const noteId = (cardNode(id).ref as { id: string }).id

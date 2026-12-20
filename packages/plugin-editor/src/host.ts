@@ -67,6 +67,7 @@ export class ViewHost {
 	private readonly disposers: Array<() => void> = [];
 	private activeId: string | null = null;
 	private activeFloatId: string | null = null;
+	private disposed = false;
 	private chain: Promise<void> = Promise.resolve();
 
 	constructor(private readonly options: ViewHostOptions) {
@@ -530,10 +531,13 @@ export class ViewHost {
 	}
 
 	async close(editorId: string): Promise<void> {
+		if (this.disposed) return;
 		if (!(await this.pool.flush(editorId))) {
-			this.options.screen.toast("保存失败，先不关闭");
+			if (!this.disposed) this.options.screen.toast("保存失败，先不关闭");
 			return;
 		}
+		// flush 期间 app 可能已经被切换仓库 / 关闭；此时 workspace 服务已失效。
+		if (this.disposed) return;
 		const doc = this.options.ctx.workspace.doc();
 		const node = doc.nodes[editorId];
 		if (!node) return;
@@ -560,7 +564,7 @@ export class ViewHost {
 	private bindCommandDrag(button: HTMLButtonElement, id: string): void {
 		button.addEventListener("pointerdown", (event) => {
 			if (event.button !== 0) return;
-			const started = this.options.ctx.drag.begin(
+			this.options.ctx.drag.begin(
 				{ kind: "move", id },
 				event,
 				{
@@ -602,7 +606,8 @@ export class ViewHost {
 					},
 				},
 			);
-			if (started) event.preventDefault();
+			// 不阻止 pointerdown 的默认行为：没有拖动时让原生 click 正常触发，
+			// 顶栏搜索 / 设置这类按钮才能稳定打开；真正拖动后由 touch-action 接管。
 		});
 	}
 
@@ -1111,6 +1116,8 @@ export class ViewHost {
 	}
 
 	async dispose(): Promise<void> {
+		if (this.disposed) return;
+		this.disposed = true;
 		this.screenMount?.dispose();
 		this.screenMount = null;
 		this.commandButtons.clear();

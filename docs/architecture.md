@@ -1,4 +1,8 @@
-# Skein 架构（2026-12-03）
+# Skein 架构（2026-12-18）
+
+> 2026-12-19：v2 默认入口的舞台 / surface 层已落地，见 [舞台与表面](stage.md)；本文以下仍主要是迁移前 / legacy 的结构地图。
+
+> 目标节点模型（Node / owner / protocol / role）和重写计划见 [节点、插件与阐释协议](node-protocol.md)；协议驱动的新 UI 方案见 [协议驱动的 UI / workspace](protocol-ui.md)。本文件描述的是迁移前的代码结构。
 
 > 这不是设计公理，是当前代码的地图：包边界、依赖方向、数据流、以及还没还的债。
 > 公理与机制仍以 [design.md](design.md) 为准；这里只回答“今天代码长什么样、下一步往哪拆”。
@@ -7,6 +11,7 @@
 
 ```
 @skein/protocol                 types-only：Storage / Meta / UI / Workspace / Screen / Commands / Settings
+@skein/plugin-protocols         节点归属、owner 协议路由、role 支持声明与节点 store（新的节点内核）
 @skein/core-capability-contract types-only：Index 能力契约
 @skein/host                     Tauri app + bootstrap + Fs/Store 原语
 @skein/plugin-storage-fs        storage provider
@@ -15,7 +20,17 @@
 @skein/plugin-workspace         WorkspaceDoc 加载 / 保存 / 迁移 / 双根
 @skein/plugin-text              notes 能力：md、ids、index、assets、history、drafts、note/block 卡片
 @skein/plugin-editor            editor 视图、desk/浮窗 surface、ViewPool、Live Preview
+@skein/plugin-organize          画布 / 列表视图、收纳槽命令、显式整理与一次撤销
+@skein/plugin-status            状态栏：screen 树里的 statusbar / status 节点与贡献注册
+@skein/plugin-todos             待办数据、面板与状态项
+@skein/plugin-schedule          日程数据、面板与状态项
+@skein/plugin-ai                API Key、Tool Use 循环、MCP 客户端与对话面板
+@skein/plugin-pdf               PDF 文件 / 元数据、文献库、阅读器与 PDF 卡片
+@skein/plugin-export-pdf        当前笔记的打印预览与 PDF 导出
+@skein/plugin-macro             功能节点克隆、宏步骤 / 模板与模板化新建
+@skein/plugin-entry             外部软件入口、URL / Deep Link 与入口 provider
 @skein/plugin-commands          命令注册表
+@skein/plugin-stage             舞台节点与 surface role 宿主（v2）
 @skein/plugin-settings          设置分区 / app-data / 面板
 @skein/plugin-search            搜索插件
 @skein/bundle-default           组装顺序
@@ -27,6 +42,13 @@
 bundle ─▶ editor ─▶ text ─▶ protocol / core-capability-contract
    │        │        └─▶ storage / meta / ui / workspace / commands
    │        └─▶ ui / screen / workspace / commands / settings / meta
+   ├─▶ status ─▶ workspace / ui / meta / settings / commands
+   ├─▶ todos / schedule ─▶ storage / commands / screen (status 可选)
+   ├─▶ pdf ─▶ storage / ui / workspace / notes (status 可选)
+   ├─▶ export-pdf ─▶ notes / storage / screen / meta / workspace / settings
+   ├─▶ macro ─▶ storage / commands / notes / workspace / ui / screen
+   ├─▶ protocols ─▶ protocol（types only）
+   ├─▶ entry ─▶ ui / workspace / commands / screen + 可选插件注入
    └─▶ search / settings / workspace / ui / ...
 ```
 
@@ -38,7 +60,7 @@ bundle ─▶ editor ─▶ text ─▶ protocol / core-capability-contract
 |---|---|---|---|
 | 内容 Data | `notes/*.md`、`assets/`、`history/` | vault | text |
 | 布局 Data | `workspace.json`：world 树、screen 树、desk/editor/浮窗 placement、tab 顺序 | vault | workspace |
-| 设备状态 Metadata | 相机、滚动、光标、active desk/tab、callout 折叠 | app-data meta | ui / editor / text |
+| 设备状态 Metadata | 相机、world 视图（画布 / 列表）、光标、active desk/tab、callout 折叠 | app-data meta | ui / editor / text |
 
 `WorkspaceDoc` 有两个根：
 
@@ -116,8 +138,8 @@ UI.applyDoc(doc)
 ## 7. 已知债
 
 1. **ViewHost 仍保留命令 / pool / active 协调**（DOM 已归 ScreenRenderer；命名可以下一步再收）：`screen` / `panel` 已由 `ScreenRenderer` 增量渲染；`split` / `pane` / tab 虽然也已投影成 role，DOM 仍由 `PaneSurface` / `SplitSurface` 管理。下一步把 desk 内部也交给 role renderer，删掉 surface。
-2. **topbar / HUD**：仍是 `apps/dev` 的固定 DOM；`placement: 'topbar'` 只是贡献点名。
-3. **`screenRoot` 是 WorkspaceDoc 的特例字段**；更彻底的做法是 `roots: { world, screen }` 或两个 doc。
+2. **topbar / HUD**：v2 的 topbar 已归 `stage`；HUD 仍是 `apps/dev` 的固定 DOM。状态栏 / 面板尚未表面节点化。
+3. **`screenRoot` 是 WorkspaceDoc 的特例字段**；更彻底的做法是 `roots: { world, screen }` 或两个 doc。screen 树现在可被插件按 `node.type` 通过 `ctx.ui.registerScreenType` 接管（statusbar 用到了），但 dock/split/pane 仍由 ScreenRenderer 统一处理，类型接管不是第二套渲染器。
 4. **测试位置**：editor 的 DOM 测试还在 `plugin-text/test`，应迁到 `plugin-editor/test`。
 5. **Mermaid / KaTeX 体积**：首屏不背，但首次公式 / 图仍要拉大 chunk；Mermaid 已做“滚到附近才下载”。
 6. **浮窗通用视图**：`ViewHandle` 没有 session / dirty 契约；非 editor 浮窗不参与自动保存。

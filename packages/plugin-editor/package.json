@@ -4,7 +4,9 @@
   "type": "module",
   "description": "editor view + desk / float surfaces + live preview；只消费 notes 契约。",
   "sideEffects": false,
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -12,6 +14,16 @@
       "development": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./session": {
+      "development": "./src/session.ts",
+      "types": "./dist/session.d.ts",
+      "default": "./dist/session.js"
+    },
+    "./live-preview": {
+      "development": "./src/live-preview.ts",
+      "types": "./dist/live-preview.d.ts",
+      "default": "./dist/live-preview.js"
     }
   },
   "scripts": {

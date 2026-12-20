@@ -27,11 +27,10 @@ scripts\tauri-windows.cmd build    # 产物：src-tauri\target\release\bundle\ns
 - 首次打包会自动下载 NSIS；NSIS 默认在线下载
   WebView2，离线分发把 `bundle.windows.webviewInstallMode` 设成 `offlineInstaller`。
 - 图标：`icons/` 下由 `tauri icon` 生成，含 `icon.ico`（6 个尺寸）与 `icon.icns`；`bundle.icon` 显式列出。
-- 权限：`capabilities/default.json` 给主窗口 `core:default`。应用自己的 `fs_*` / `store_*`
-  命令不经过 ACL（没有 app 权限清单），不需要额外声明。
+- 权限：`capabilities/default.json` 给主窗口 `core:default`。应用自己的 `fs_*` / `store_*` / `open_external` 命令不经过 ACL（没有 app 权限清单），不需要额外声明。
 - 构建命令走 `scripts/tauri-before.mjs`：先探测 `pnpm`，没有再退到
   `corepack pnpm`，cwd 固定仓库根。Windows 的 `cmd` 和 WSL 都能跑，不依赖 `sh`。
-- vault 默认：`%USERPROFILE%\Documents\SkeinVault`（`SKEIN_VAULT` 可覆盖）；SQLite 在 app-data。
+- vault 默认：`%USERPROFILE%\Documents\SkeinVault`（`SKEIN_VAULT` 可覆盖）；SQLite 在 app-data，多仓库各用独立库。
 - 未签名：SmartScreen 会拦，分发前需要签名。
 
 ## Linux / WSL（无 sudo）
@@ -56,6 +55,11 @@ cargo test && cargo build
   - `notify` 递归 watch，向 WebView emit `fs/change`
 - `store_get` / `store_set` / `store_delete` / `store_list`
   - app-data 下 SQLite WAL；`kv(scope, key, value)`；emit `store/change`
+- `open_external`
+  - 把经过入口层校验的 URL / Deep Link 交给系统默认应用；JS 与 Rust 两侧都拦脚本协议
+- `vault_current` / `vault_create` / `vault_switch`
+  - 列出 / 创建 / 切换仓库目录；默认仓库沿用 `skein.db`，其它仓库用 app-data 下独立的 `vault-<hash>.db`
+  - 切换时同时替换目录指针、SQLite 连接和 notify watcher；目标目录不存在直接拒绝
 
 ## Rust 验证
 

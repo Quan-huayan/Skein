@@ -144,7 +144,7 @@ describe('V1 第一张卡片', () => {
     expect(viewport).not.toBeNull()
 
     card!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 100, clientY: 100, button: 0 }))
-    viewport!.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 320, clientY: 260 }))
+    viewport!.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, buttons: 1, clientX: 320, clientY: 260 }))
     viewport!.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 320, clientY: 260 }))
 
     await app.ctx.workspace.flush()

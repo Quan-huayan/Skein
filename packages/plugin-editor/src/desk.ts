@@ -4,6 +4,7 @@ import type { ViewPool } from "./pool.js";
 import {
 	DEFAULT_DOCK_SIZE,
 	MIN_DOCK_SIZE,
+	deskNodes,
 	dockOf,
 	parentOf,
 	setActiveEditor,
@@ -38,12 +39,13 @@ const CSS = `
 .skein-desk[hidden] { display: none; }
 .skein-desk:focus { outline: none; }
 .skein-desk.is-active-desk { border-color: var(--skein-accent-line); }
-.skein-desk[data-dock] { border-radius: 0; box-shadow: var(--skein-shadow-2); z-index: 2 !important; }
+.skein-desk[data-dock] { border-radius: 0; box-shadow: var(--skein-shadow-2); z-index: 2 !important;
+  min-width: 0; min-height: 0; }
 .skein-desk[data-dock="left"] { border-left: 0; border-top: 0; border-bottom: 0; border-right: 1px solid var(--skein-border-strong); }
 .skein-desk[data-dock="right"] { border-right: 0; border-top: 0; border-bottom: 0; border-left: 1px solid var(--skein-border-strong); }
 .skein-desk[data-dock="bottom"] { border-bottom: 0; border-left: 0; border-right: 0; border-top: 1px solid var(--skein-border-strong); }
 .skein-desk[data-dock] .skein-desk-resize { display: none; }
-.skein-desk-dock-handle { position: absolute; z-index: 4; background: transparent; }
+.skein-desk-dock-handle { position: absolute; z-index: 4; background: transparent; touch-action: none; }
 .skein-desk-dock-handle::after { content: ''; position: absolute; inset: 0; background: var(--skein-accent);
   opacity: 0; transition: opacity .12s ease; }
 .skein-desk-dock-handle:hover::after, .skein-desk-dock-handle.is-active::after { opacity: .45; }
@@ -78,6 +80,7 @@ const CSS = `
 .skein-desk-body > .skein-editor { position: absolute; inset: 0; border: 0; border-radius: 0; box-shadow: none; }
 .skein-desk-body > .skein-editor[hidden] { display: none; }
 .skein-desk-resize { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize;
+  touch-action: none;
   background: linear-gradient(135deg, transparent 55%, var(--skein-border-strong) 56%, var(--skein-border-strong) 62%, transparent 63%);
   opacity: .5; z-index: 2; }
 .skein-desk-resize:hover { opacity: .9; }
@@ -254,7 +257,9 @@ export class EditorDesk {
 			return;
 		}
 		const hasChildren = (desk.children ?? []).length > 0;
-		this.element.hidden = !hasChildren && !this.options.showEmpty?.();
+		// 空的普通 desk 在分栏时保留提示，方便拖入；空的停靠槽只留作收回目标，不占屏幕。
+		this.element.hidden =
+			!hasChildren && (dockOf(desk) !== undefined || !this.options.showEmpty?.());
 		this.applyPlacement(desk);
 	}
 
@@ -313,18 +318,33 @@ export class EditorDesk {
 		const clamped = Math.round(
 			Math.max(MIN_DOCK_SIZE, Math.min(size, edge === "bottom" ? height * 0.62 : width * 0.46)),
 		);
+		// 侧边停靠让出底部停靠的高度；否则左右面板会被底部面板盖住一角。
+		const bottom = deskNodes(this.options.ctx.workspace.doc()).find(
+			(desk) =>
+				desk.id !== this.options.deskId &&
+				dockOf(desk)?.edge === "bottom" &&
+				(desk.children?.length ?? 0) > 0,
+		);
+		const bottomSize = bottom
+			? Math.round(
+					Math.max(
+						MIN_DOCK_SIZE,
+						Math.min(dockOf(bottom)?.size ?? 0, height * 0.62),
+					),
+				)
+			: 0;
 		if (edge === "left") {
 			this.element.style.left = "0px";
 			this.element.style.top = "0px";
 			this.element.style.width = `${clamped}px`;
-			this.element.style.height = `${height}px`;
+			this.element.style.height = `${Math.max(120, height - bottomSize)}px`;
 		} else if (edge === "right") {
 			// 右上角是浮动顶栏；右侧停靠从它下面开始，tab 条不会被按钮盖住。
 			const top = Math.min(56, Math.max(0, height - 240));
 			this.element.style.left = `${Math.max(0, width - clamped)}px`;
 			this.element.style.top = `${top}px`;
 			this.element.style.width = `${clamped}px`;
-			this.element.style.height = `${Math.max(220, height - top)}px`;
+			this.element.style.height = `${Math.max(120, height - top - bottomSize)}px`;
 		} else {
 			this.element.style.left = "0px";
 			this.element.style.top = `${Math.max(0, height - clamped)}px`;
@@ -399,10 +419,11 @@ export class EditorDesk {
 				if (!dock) {
 					this.element.style.left = `${this.drag.box.x + dx}px`;
 					this.element.style.top = `${this.drag.box.y + dy}px`;
-					edge = this.dockEdgeAt(moveEvent.clientX, moveEvent.clientY);
-					if (edge) this.showDockPreview(edge);
-					else this.hideDockPreview();
 				}
+				// 停靠面板也可以拖到另一条边重新停靠；只有拖离边缘才变浮窗。
+				edge = this.dockEdgeAt(moveEvent.clientX, moveEvent.clientY);
+				if (edge) this.showDockPreview(edge);
+				else this.hideDockPreview();
 			} else {
 				this.element.style.width = `${Math.max(280, this.drag.box.w + dx)}px`;
 				this.element.style.height = `${Math.max(220, this.drag.box.h + dy)}px`;
@@ -421,11 +442,20 @@ export class EditorDesk {
 			this.drag = null;
 			cleanup();
 			this.hideDockPreview();
+			// 只是点标题栏 / 手柄时不要写 placement；停靠面板的整屏几何会污染以后拖出的位置。
+			if (!moved) return;
 
-			if (kind === "move" && dock && moved) {
-				// 从停靠状态拖出来：变成浮窗，位置落在指针附近。
-				const w = Math.max(320, Math.min(active.box.w, maxW > 0 ? maxW - 32 : active.box.w));
-				const h = Math.max(260, Math.min(active.box.h, maxH > 0 ? maxH - 32 : active.box.h));
+			if (kind === "move" && dock) {
+				if (edge) {
+					// 同一条边是幂等；另一条边由 host 合并到该边的停靠面板。
+					this.options.onDock?.(desk.id, edge);
+					return;
+				}
+				// 从停靠状态真正拖离边缘：变成浮窗。停靠时的整屏尺寸不作为浮窗尺寸。
+				const baseW = desk.placement?.w ?? active.box.w;
+				const baseH = desk.placement?.h ?? 560;
+				const w = Math.max(320, Math.min(baseW, maxW > 0 ? maxW - 32 : baseW, 540));
+				const h = Math.max(260, Math.min(baseH, maxH > 0 ? maxH - 32 : baseH, 560));
 				const x = Math.max(12, Math.min(upEvent.clientX - w / 2, maxW > 0 ? maxW - w - 12 : upEvent.clientX));
 				const y = Math.max(12, Math.min(upEvent.clientY - 24, maxH > 0 ? maxH - h - 12 : upEvent.clientY));
 				void this.options.ctx.workspace

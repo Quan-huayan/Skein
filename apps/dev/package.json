@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@skein/bundle-default": "workspace:*",
+    "@skein/bundle-v2": "workspace:*",
     "@skein/host": "workspace:*",
     "@skein/protocol": "workspace:*",
     "@tauri-apps/api": "2.12.5"

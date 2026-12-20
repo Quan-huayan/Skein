@@ -1,0 +1,35 @@
+{
+  "name": "@skein/plugin-label",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "标签节点与标签协议：节点只存 owner/data，协议声明 card/row/shortcut role。",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "peerDependencies": {
+    "@skein/plugin-markdown-view": "workspace:*",
+    "@skein/plugin-protocols": "workspace:*",
+    "@skein/protocol": "workspace:*",
+    "cordis": "^4.0.0-rc.13"
+  },
+  "devDependencies": {
+    "@skein/plugin-markdown-view": "workspace:*",
+    "@skein/plugin-protocols": "workspace:*",
+    "@skein/plugin-storage-fs": "workspace:*",
+    "@skein/protocol": "workspace:*",
+    "cordis": "4.0.0-rc.13"
+  }
+}

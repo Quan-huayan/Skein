@@ -92,20 +92,19 @@ describe('screen 层与 editor desk', () => {
     await waitFor(() => (harness!.fs.snapshot()['notes/a.md'] ?? '').includes('- [x] 写长文'))
   })
 
-  it('预览：表格、任务、callout、脚注、图片占位都渲染', async () => {
+  it('Live Preview 整块渲染：表格、任务、callout、脚注、图片占位都出现', async () => {
     harness = await bootUi({
       'notes/a.md':
         '# A\n\n- [x] 完成\n\n| 列 | 值 |\n| --- | --- |\n| 一 | 二 |\n\n> [!warning] 注意\n> callout 正文\n\n脚注[^1]\n\n[^1]: 解释\n\n![图](assets/none.png)\n',
     })
     await open()
-    const preview = document.querySelector<HTMLButtonElement>('.skein-editor-tab[data-mode="preview"]')!
-    preview.click()
-    await waitFor(() => document.querySelector('.skein-editor-preview table') !== null)
-    const pane = document.querySelector<HTMLElement>('.skein-editor-preview')!
-    expect(pane.querySelector('table td')?.textContent).toContain('一')
-    expect(pane.querySelector('input.skein-md-task')?.hasAttribute('checked')).toBe(true)
+    const pane = document.querySelector<HTMLElement>('.skein-editor')!
+    await waitFor(() => pane.querySelector('.cm-lp-table table') !== null)
+    expect(pane.querySelector('.cm-lp-table table td')?.textContent).toContain('一')
+    expect(pane.querySelector('.cm-lp-task input')).not.toBeNull()
+    await waitFor(() => pane.querySelector('.skein-md-callout') !== null)
     expect(pane.querySelector('.skein-md-callout')?.getAttribute('data-title')).toBe('注意')
-    expect(pane.querySelector('.footnote-ref, sup')).not.toBeNull()
+    expect(pane.querySelector('.cm-lp-footnote, .cm-lp-block[data-block="footnote"], sup')).not.toBeNull()
     expect(pane.querySelector('img[data-vault-src="assets/none.png"]')).not.toBeNull()
   })
 
@@ -242,9 +241,8 @@ describe('多分栏', () => {
 
 describe('callout、块嵌入与数学', () => {
   async function preview(): Promise<HTMLElement> {
-    document.querySelector<HTMLButtonElement>('.skein-editor-tab[data-mode="preview"]')!.click()
-    await waitFor(() => document.querySelector('.skein-editor-preview')?.textContent !== undefined)
-    return document.querySelector<HTMLElement>('.skein-editor-preview')!
+    await waitFor(() => document.querySelector('.skein-editor .cm-content') !== null)
+    return document.querySelector<HTMLElement>('.skein-editor')!
   }
 
   it('callout：- 默认折叠，点击展开并写回 Meta', async () => {
@@ -465,6 +463,11 @@ describe('同 note 多视图', () => {
     expect(dirty.every((text) => text === '未保存')).toBe(true)
 
     await waitFor(() => (harness!.fs.snapshot()['notes/a.md'] ?? '').includes('同步的一行'))
+    await waitFor(() =>
+      [...document.querySelectorAll<HTMLElement>('.skein-editor-status')].every(
+        (element) => element.textContent === '已保存',
+      ),
+    )
     const tabs = [...document.querySelectorAll<HTMLElement>('.skein-desk-tab')]
     expect(tabs).toHaveLength(2)
     tabs[1]!.querySelector<HTMLElement>('.skein-desk-tab-close')!.click()
@@ -599,6 +602,37 @@ describe('screen 边缘停靠', () => {
     await harness.app.ctx.commands.run({ plugin: 'text', name: 'detach' })
     await waitFor(() => document.querySelector<HTMLElement>('.skein-desk[data-dock="bottom"]')?.hidden === false)
     expect(document.querySelector('.skein-float')).toBeNull()
+  })
+
+  it('侧边停靠让出底部停靠的高度，两种停靠不再相互覆盖', async () => {
+    harness = await bootUi({ 'notes/a.md': '# A\n', 'notes/b.md': '# B\n' })
+    const host = harness.app.ctx.screen.host()!
+    Object.defineProperty(host, 'clientWidth', { configurable: true, value: 1280 })
+    Object.defineProperty(host, 'clientHeight', { configurable: true, value: 800 })
+    await open(0)
+    await harness.app.ctx.commands.run({ plugin: 'text', name: 'dock', args: { edge: 'left' } })
+    await waitFor(() => document.querySelector('.skein-desk[data-dock="left"]') !== null)
+    // 从停靠面板拆出一个新 desk，再把新 desk 停到底部。
+    await harness.app.ctx.commands.run({ plugin: 'text', name: 'split' })
+    await waitFor(() => document.querySelectorAll('.skein-desk').length === 2)
+    await open(1)
+    await harness.app.ctx.commands.run({ plugin: 'text', name: 'dock', args: { edge: 'bottom' } })
+    await waitFor(() => document.querySelectorAll('.skein-desk[data-dock]').length === 2)
+    const left = document.querySelector<HTMLElement>('.skein-desk[data-dock="left"]')!
+    const bottom = document.querySelector<HTMLElement>('.skein-desk[data-dock="bottom"]')!
+    expect(left.style.height).toBe('440px')
+    expect(bottom.style.height).toBe('360px')
+    expect(Number.parseFloat(left.style.height) + Number.parseFloat(bottom.style.height)).toBe(800)
+
+    // 停靠槽被搬空后保留为收回目标，但即使在多 desk 时也不显示空提示。
+    const leftTab = left.querySelector<HTMLElement>('.skein-desk-tab')
+    await harness.app.ctx.commands.run({
+      plugin: 'text',
+      name: 'close-editor',
+      args: { id: leftTab?.dataset.editorId },
+    })
+    await waitFor(() => left.hidden === true)
+    expect(bottom.hidden).toBe(false)
   })
 })
 

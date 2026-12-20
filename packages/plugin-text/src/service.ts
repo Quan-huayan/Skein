@@ -253,6 +253,43 @@ const CSS = `
 .skein-block-source { margin-top: auto; color: var(--skein-text-faint); font: 10.5px/1.4 var(--skein-font-mono);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .skein-block-missing { border-style: dashed; border-color: var(--skein-danger); }
+.skein-note-row, .skein-block-row { gap: 11px; padding: 8px 12px;
+  background: var(--skein-bg-secondary); border: 1px solid var(--skein-border);
+  border-radius: var(--skein-radius-m); box-shadow: var(--skein-shadow-1);
+  transition: border-color .12s ease, background .12s ease; }
+.skein-note-row:hover, .skein-block-row:hover { border-color: var(--skein-border-strong);
+  background: var(--skein-bg-elevated); }
+.skein-note-row:focus-visible, .skein-block-row:focus-visible { outline: 2px solid var(--skein-accent);
+  outline-offset: -2px; }
+.skein-row-main { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
+.skein-row-sub { display: flex; align-items: baseline; gap: 8px; min-width: 0; color: var(--skein-text-faint);
+  font-size: 11px; line-height: 1.35; }
+.skein-row-path { flex: none; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 10.5px/1.4 var(--skein-font-mono); }
+.skein-row-excerpt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skein-row-badge { flex: none; color: var(--skein-accent); background: var(--skein-accent-soft);
+  border: 1px solid var(--skein-accent-line); border-radius: 999px; padding: 2px 7px;
+  font: 10px/1.3 var(--skein-font-ui); white-space: nowrap; }
+.skein-row-action { flex: none; color: var(--skein-text-muted); background: var(--skein-bg-alt);
+  border: 1px solid var(--skein-border); border-radius: var(--skein-radius-s); padding: 5px 9px;
+  font: 11px/1.1 var(--skein-font-ui); cursor: pointer; transition: opacity .12s ease, color .12s ease,
+  background .12s ease, border-color .12s ease; }
+.skein-row-action:hover { color: var(--skein-text); background: var(--skein-bg-hover); border-color: var(--skein-border-strong); }
+.skein-row-action:focus-visible { outline: 2px solid var(--skein-accent); outline-offset: 1px; }
+.skein-note-row[data-stowed="true"] .skein-row-action { opacity: .8; }
+.skein-row-missing { border-style: dashed; border-color: var(--skein-danger); }
+.skein-row-missing .skein-row-title { color: var(--skein-danger); }
+.skein-block-row .skein-row-title { font-weight: 500; }
+@media (hover: hover) {
+  .skein-row .skein-row-action { opacity: 0; }
+  .skein-row:hover .skein-row-action, .skein-row:focus-within .skein-row-action,
+  .skein-row-action:focus-visible, .skein-row[data-stowed="true"] .skein-row-action { opacity: .85; }
+  .skein-row:hover .skein-row-action:hover { opacity: 1; }
+}
+@media (max-width: 620px) {
+  .skein-row-excerpt { display: none; }
+  .skein-row-badge { display: none; }
+}
 .skein-confirm { width: min(400px, calc(100vw - 32px)); padding: 20px;
   background: var(--skein-bg-secondary); color: var(--skein-text);
   border: 1px solid var(--skein-border-strong); border-radius: var(--skein-radius-l);
@@ -298,7 +335,20 @@ const CSS = `
   white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
   overflow-wrap: anywhere; }
 .skein-card[data-form="node"] .skein-card-form { top: 4px; right: 4px; opacity: .25; }
-.skein-card[data-form="node"]:hover .skein-card-form { opacity: .8; }
+.skein-card[data-form="node"] .skein-card-delete.is-floating,
+.skein-card[data-form="compact"] .skein-card-delete.is-floating { opacity: .22; }
+@media (hover: hover) {
+  /* 指针设备下，节点形态只在 hover / focus 时露出右上角按钮，默认画面更安静。 */
+  .skein-card[data-form="node"] .skein-card-form,
+  .skein-card[data-form="node"] .skein-card-delete.is-floating { opacity: 0; }
+  .skein-card[data-form="node"]:hover .skein-card-form,
+  .skein-card[data-form="node"]:hover .skein-card-delete.is-floating,
+  .skein-card[data-form="node"] .skein-card-form:focus-visible,
+  .skein-card[data-form="node"] .skein-card-delete:focus-visible { opacity: .85; }
+  .skein-link-node .skein-link-connect { opacity: 0; }
+  .skein-link-node:hover .skein-link-connect,
+  .skein-link-connect:focus-visible { opacity: 1; }
+}
 .skein-card[data-form="sticky"] { padding: 12px 14px; gap: 6px; background: var(--skein-warning-soft);
   border-color: color-mix(in srgb, var(--skein-warning) 42%, transparent);
   border-radius: 3px 3px 3px 14px; box-shadow: 0 8px 20px rgba(0,0,0,.18); }
@@ -757,9 +807,10 @@ export class TextService extends Service implements NoteHost {
 			.filter((note) => !note.missing && !referenced.has(note.id))
 			.sort((a, b) => a.path.localeCompare(b.path));
 		let slot = this.noteNodeCount(doc);
+		const form = await this.defaultForm();
 		for (const note of candidates) {
 			const placement = this.gridPlacement(slot);
-			await this.placeNode(note.id, placement);
+			await this.placeNode(note.id, placement, this.workspace, form);
 			slot += 1;
 		}
 	}
@@ -827,19 +878,32 @@ export class TextService extends Service implements NoteHost {
 		id: EntityId,
 		point: Point,
 		workspace: Workspace = this.workspace,
+		form: NoteForm = "card",
 	): Promise<string> {
 		const nodeId = `note-${id}`;
+		const title = this.notes.get(id)?.title ?? "";
+		const size =
+			form === "node" ? conceptNodeSize(title) : { ...NOTE_FORM_SIZES[form] };
+		const node: Node = {
+			id: nodeId,
+			type: "note",
+			ref: { type: "note", id },
+			placement: { x: point.x, y: point.y, w: size.w, h: size.h },
+		};
+		if (form !== "card") node.state = { card: { form } };
 		await workspace.apply({
 			op: "place",
-			node: {
-				id: nodeId,
-				type: "note",
-				ref: { type: "note", id },
-				placement: { x: point.x, y: point.y, w: CARD_SIZE.w, h: CARD_SIZE.h },
-			},
+			node,
 			parent: this.workspace.doc().root,
 		});
 		return nodeId;
+	}
+
+	private async defaultForm(): Promise<NoteForm> {
+		const value = await this.ctx.settings
+			.get<NoteForm>("note.defaultForm")
+			.catch(() => undefined);
+		return value && NOTE_FORM_ORDER.includes(value) ? value : "card";
 	}
 
 	private nodeForId(id: EntityId): string | undefined {
@@ -854,6 +918,37 @@ export class TextService extends Service implements NoteHost {
 			}
 		}
 		return undefined;
+	}
+
+	/**
+	 * NoteHost.create：给 PDF / 宏等上层一个不碰 storage 的建笔记入口。
+	 * 正文和标题直接落盘；uuid 映射、索引、卡片位置沿用 createNote 的路径。
+	 */
+	async create(options: { title?: string; source?: string } = {}): Promise<{ id: EntityId; path: string }> {
+		const title = options.title?.trim() || "未命名";
+		const slug =
+			title
+				.toLowerCase()
+				.replace(/[\\/:*?"<>|]+/g, " ")
+				.replace(/[^\p{L}\p{N}\s_-]+/gu, "")
+				.trim()
+				.replace(/\s+/g, "-")
+				.slice(0, 48) || "note";
+		let path = "";
+		for (let attempt = 0; attempt < 8; attempt += 1) {
+			path = `${this.noteFolder}/${slug}-${randomId().slice(0, 6)}.md`;
+			if (!(await this.storage.read(path))) break;
+		}
+		const operation = randomId();
+		const opCtx = this.ctx.extend({ [OPERATION]: { id: operation } });
+		const id = this.createId(path);
+		await opCtx.storage.write(path, encoder.encode(options.source ?? newNoteSource(title)));
+		this.notes.set(id, await this.readNoteState(id, path));
+		await this.saveIds(operation);
+		await this.refreshIndex();
+		await this.placeNode(id, this.nextPlacement(), opCtx.workspace, await this.defaultForm());
+		this.ctx.logger.info(`新建笔记 ${path}`);
+		return { id, path };
 	}
 
 	async createNote(
@@ -876,6 +971,7 @@ export class TextService extends Service implements NoteHost {
 			id,
 			point ?? this.nextPlacement(),
 			opCtx.workspace,
+			await this.defaultForm(),
 		);
 		this.ctx.logger.info(`新建笔记 ${path}`);
 		return { id, path, nodeId };
@@ -924,7 +1020,7 @@ export class TextService extends Service implements NoteHost {
 		if (this.nodeForId(id) !== undefined) return;
 		const note = this.notes.get(id);
 		if (!note) throw new Error(`未知笔记：${id}`);
-		await this.placeNode(id, this.nextPlacement());
+		await this.placeNode(id, this.nextPlacement(), this.workspace, await this.defaultForm());
 	}
 
 	sourceOf(id: EntityId): string | undefined {
@@ -1085,7 +1181,7 @@ export class TextService extends Service implements NoteHost {
 	private registerUi(): void {
 		injectStyle();
 		this.disposers.push(
-			this.ui.registerItemType("note", { supports: ["card", "shortcut"] }),
+			this.ui.registerItemType("note", { supports: ["card", "shortcut", "row"] }),
 		);
 		const card: RoleAdapter = {
 			measure: (node) => this.sizeForForm(node),
@@ -1139,8 +1235,34 @@ export class TextService extends Service implements NoteHost {
 		};
 		this.disposers.push(this.ui.registerRole("note", "shortcut", shortcut));
 
+		const noteRow: RoleAdapter = {
+			measure: (node, constraints) => ({
+				w: Math.max(160, constraints.availW ?? 320),
+				h: 62,
+			}),
+			render: (node, ctx) => this.renderNoteRow(node, ctx),
+			a11y: (node) => {
+				const ref = node.ref;
+				const note = isEntityRef(ref) ? this.notes.get(ref.id) : undefined;
+				return {
+					label: note?.title ? `笔记：${note.title}` : "缺失的笔记",
+					role: "listitem",
+				};
+			},
+			activate: (node) => {
+				const ref =
+					isEntityRef(node.ref) && node.ref.type === "note"
+						? node.ref
+						: undefined;
+				return ref
+					? { plugin: "text", name: "open", args: { id: ref.id } }
+					: undefined;
+			},
+		};
+		this.disposers.push(this.ui.registerRole("note", "row", noteRow));
+
 		this.disposers.push(
-			this.ui.registerItemType("block", { supports: ["card"] }),
+			this.ui.registerItemType("block", { supports: ["card", "row", "shortcut"] }),
 		);
 		const block: RoleAdapter = {
 			measure: () => ({ ...BLOCK_SIZE }),
@@ -1166,6 +1288,228 @@ export class TextService extends Service implements NoteHost {
 			},
 		};
 		this.disposers.push(this.ui.registerRole("block", "card", block));
+
+		const blockRow: RoleAdapter = {
+			measure: (node, constraints) => ({
+				w: Math.max(160, constraints.availW ?? 320),
+				h: 58,
+			}),
+			render: (node, ctx) => this.renderBlockRow(node, ctx),
+			a11y: (node) => {
+				const ref = isEntityRef(node.ref) ? node.ref : undefined;
+				const locator =
+					ref?.type === "block" ? asLocator(ref.locator) : undefined;
+				const view = ref && locator ? this.blockView(ref.id, locator) : null;
+				return {
+					label: view?.text ? `块：${snippet(view.text, 60)}` : "失效的块引用",
+					role: "listitem",
+				};
+			},
+			activate: (node) => {
+				const ref =
+					isEntityRef(node.ref) && node.ref.type === "block"
+						? node.ref
+						: undefined;
+				return ref
+					? { plugin: "text", name: "open", args: { id: ref.id } }
+					: undefined;
+			},
+		};
+		this.disposers.push(this.ui.registerRole("block", "row", blockRow));
+
+		const blockShortcut: RoleAdapter = {
+			measure: () => ({ w: 144, h: 34 }),
+			render: (node, ctx) => this.renderBlockShortcut(node, ctx),
+			a11y: (node) => {
+				const ref = isEntityRef(node.ref) ? node.ref : undefined;
+				const locator =
+					ref?.type === "block" ? asLocator(ref.locator) : undefined;
+				const view = ref && locator ? this.blockView(ref.id, locator) : null;
+				return {
+					label: view?.text ? `块：${snippet(view.text, 40)}` : "失效的块引用",
+					role: "button",
+				};
+			},
+			activate: (node) => {
+				const ref =
+					isEntityRef(node.ref) && node.ref.type === "block"
+						? node.ref
+						: undefined;
+				return ref
+					? { plugin: "text", name: "open", args: { id: ref.id } }
+					: undefined;
+			},
+		};
+		this.disposers.push(this.ui.registerRole("block", "shortcut", blockShortcut));
+	}
+
+	/** 当前 world 中这个节点的父链是否在容器 dock 里；只读 doc，不改形态。 */
+	private isStowed(nodeId: string): boolean {
+		const doc = this.workspace.doc();
+		let current = nodeId;
+		for (let depth = 0; depth < 64; depth += 1) {
+			const parent = Object.values(doc.nodes).find((node) =>
+				node.children?.includes(current),
+			);
+			if (!parent) return false;
+			if (parent.type === "dock") return true;
+			current = parent.id;
+		}
+		return false;
+	}
+	
+	private appendRowAction(element: HTMLElement, node: Node, stowed: boolean): void {
+		const button = document.createElement("button");
+		button.type = "button";
+		button.className = "skein-row-action";
+		button.textContent = stowed ? "取出" : "收纳";
+		button.title = stowed ? "从收纳槽取回画布" : "收进左上角收纳槽";
+		button.setAttribute("aria-label", `${button.title}：${node.id}`);
+		button.addEventListener("pointerdown", (event) => {
+			event.stopPropagation();
+		});
+		button.addEventListener("click", (event) => {
+			event.stopPropagation();
+			event.preventDefault();
+			void this.ctx.commands
+				.run({
+					plugin: "organize",
+					name: stowed ? "unstow" : "stow",
+					args: { id: node.id },
+				})
+				.catch((error: unknown) => {
+					this.ctx.logger.warn("收纳命令不可用", error);
+				});
+		});
+		element.append(button);
+	}
+	
+	private rowOpenOnKey(element: HTMLElement, noteId: EntityId): void {
+		element.tabIndex = 0;
+		element.addEventListener("keydown", (event) => {
+			if (event.target !== element) return;
+			if (event.key !== "Enter" && event.key !== " ") return;
+			event.preventDefault();
+			event.stopPropagation();
+			void this.ctx.commands
+				.run({ plugin: "text", name: "open", args: { id: noteId } })
+				.catch((error: unknown) => this.ctx.logger.warn("打开笔记失败", error));
+		});
+	}
+	
+	private renderNoteRow(node: Node, ctx: RenderContext): void {
+		const element = ctx.element;
+		element.replaceChildren();
+		element.classList.add("skein-row", "skein-note-row");
+		const ref = isEntityRef(node.ref) ? node.ref : undefined;
+		const note = ref?.type === "note" ? this.notes.get(ref.id) : undefined;
+		const stowed = this.isStowed(node.id);
+		element.dataset.stowed = String(stowed);
+		if (!note || note.missing) {
+			element.classList.add("skein-row-missing");
+			element.append(
+				this.rowMain("文件缺失", note?.path ?? "笔记文件缺失", ""),
+			);
+			return;
+		}
+		element.dataset.noteId = note.id;
+		const form = noteFormOf(node);
+		element.dataset.form = form;
+		const glyph = document.createElement("span");
+		glyph.className = "skein-row-glyph";
+		glyph.textContent = NOTE_FORM_GLYPHS[form];
+		glyph.setAttribute("aria-hidden", "true");
+		element.append(glyph, this.rowMain(note.title, note.path, note.excerpt));
+		if (stowed) {
+			const badge = document.createElement("span");
+			badge.className = "skein-row-badge";
+			badge.textContent = "收纳槽";
+			element.append(badge);
+		}
+		this.appendRowAction(element, node, stowed);
+		this.rowOpenOnKey(element, note.id);
+	}
+	
+	private renderBlockRow(node: Node, ctx: RenderContext): void {
+		const element = ctx.element;
+		element.replaceChildren();
+		element.classList.add("skein-row", "skein-block-row");
+		const ref =
+			isEntityRef(node.ref) && node.ref.type === "block" ? node.ref : undefined;
+		const locator = asLocator(ref?.locator);
+		const view = ref && locator ? this.blockView(ref.id, locator) : null;
+		const stowed = this.isStowed(node.id);
+		element.dataset.stowed = String(stowed);
+		if (!view || view.missing) {
+			element.classList.add("skein-row-missing");
+			element.append(
+				this.rowMain(
+					view ? "块定位失效（内容已改）" : "来源笔记缺失",
+					view?.notePath ?? "",
+					"",
+				),
+			);
+			return;
+		}
+		const glyph = document.createElement("span");
+		glyph.className = "skein-row-glyph";
+		glyph.textContent = "¶";
+		glyph.setAttribute("aria-hidden", "true");
+		const where = view.heading
+			? `${view.noteTitle} · ${view.heading}`
+			: `${view.noteTitle} · 文档开头`;
+		element.append(glyph, this.rowMain(view.text, where, ""));
+		if (stowed) {
+			const badge = document.createElement("span");
+			badge.className = "skein-row-badge";
+			badge.textContent = "收纳槽";
+			element.append(badge);
+		}
+		this.appendRowAction(element, node, stowed);
+		if (ref) this.rowOpenOnKey(element, ref.id);
+	}
+	
+	private rowMain(title: string, path: string, excerpt: string): HTMLElement {
+		const main = document.createElement("span");
+		main.className = "skein-row-main";
+		const heading = document.createElement("span");
+		heading.className = "skein-row-title";
+		heading.textContent = title;
+		const sub = document.createElement("span");
+		sub.className = "skein-row-sub";
+		const file = document.createElement("span");
+		file.className = "skein-row-path";
+		file.textContent = path;
+		sub.append(file);
+		if (excerpt) {
+			const rest = document.createElement("span");
+			rest.className = "skein-row-excerpt";
+			rest.textContent = excerpt;
+			sub.append(rest);
+		}
+		main.append(heading, sub);
+		return main;
+	}
+	
+	private renderBlockShortcut(node: Node, ctx: RenderContext): void {
+		const element = ctx.element;
+		element.replaceChildren();
+		element.classList.add("skein-shortcut", "skein-block-shortcut");
+		const ref =
+			isEntityRef(node.ref) && node.ref.type === "block" ? node.ref : undefined;
+		const locator = asLocator(ref?.locator);
+		const view = ref && locator ? this.blockView(ref.id, locator) : null;
+		const dot = document.createElement("span");
+		dot.className = "skein-shortcut-dot";
+		const label = document.createElement("span");
+		label.className = "skein-shortcut-label";
+		if (!view || view.missing) {
+			element.classList.add("skein-card-missing");
+			label.textContent = view ? "块定位失效" : "来源笔记缺失";
+		} else {
+			label.textContent = snippet(view.text, 40);
+		}
+		element.append(dot, label);
 	}
 
 	private renderBlock(node: Node, ctx: RenderContext): void {

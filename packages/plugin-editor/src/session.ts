@@ -13,8 +13,6 @@ import { basicSetup } from "codemirror";
 import type { Context } from "cordis";
 import { livePreview } from "./live-preview.js";
 
-export type EditorMode = "edit" | "split" | "preview";
-
 export interface SessionStatus {
 	text: string;
 	dirty: boolean;
@@ -50,7 +48,6 @@ export class EditSession {
 	readonly noteId: EntityId;
 
 	private readonly views = new Set<SessionView>();
-	private readonly modeHandlers = new Map<CodeMirror, () => void>();
 	private readonly listeners = new Set<(event: SessionEvent) => void>();
 	private saveTimer: ReturnType<typeof setTimeout> | null = null;
 	private draftTimer: ReturnType<typeof setTimeout> | null = null;
@@ -94,6 +91,20 @@ export class EditSession {
 		}, 5000);
 	}
 
+	/** Live Preview 里的图片点击：用同一个 screen 浮层打开灯箱。 */
+	private async openImage(src: string): Promise<void> {
+		const overlay = this.screen.overlay({
+			label: "图片",
+			className: "skein-lightbox",
+			closeOnBackdrop: true,
+		});
+		const image = document.createElement("img");
+		image.alt = src;
+		const url = await this.text.assets.url(src);
+		if (url) image.src = url;
+		overlay.element.append(image);
+	}
+
 	private createState(source: string): EditorState {
 		return EditorState.create({
 			doc: source,
@@ -120,13 +131,6 @@ export class EditSession {
 							key: "Mod-s",
 							run: () => {
 								void this.save(true);
-								return true;
-							},
-						},
-						{
-							key: "Mod-Shift-p",
-							run: (view) => {
-								this.modeHandlers.get(view)?.();
 								return true;
 							},
 						},
@@ -194,11 +198,6 @@ export class EditSession {
 
 	detach(view: SessionView): void {
 		this.views.delete(view);
-		if (view.cm) this.modeHandlers.delete(view.cm);
-	}
-
-	bindMode(cm: CodeMirror, handler: () => void): void {
-		this.modeHandlers.set(cm, handler);
 	}
 
 	get viewCount(): number {
@@ -497,7 +496,6 @@ export class EditSession {
 		if (this.draftInterval !== null) clearInterval(this.draftInterval);
 		this.unwatch();
 		this.views.clear();
-		this.modeHandlers.clear();
 		this.listeners.clear();
 	}
 }

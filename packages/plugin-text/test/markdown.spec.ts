@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { renderMarkdown } from '../src/domain/markdown.js'
+import { hydrateMarkdown, renderMarkdown } from '../src/domain/markdown.js'
 
 describe('markdown 预览渲染', () => {
   it('标题、段落、列表、代码块、引用', () => {
@@ -34,5 +34,18 @@ describe('markdown 预览渲染', () => {
     expect(html).not.toContain('tags')
     expect(html).toContain('data-line="1"')
     expect(html).toContain('>标题</h1>')
+  })
+
+  it('代码块带语言、复制按钮；hydrate 后由 highlight.js 着色', async () => {
+    const html = renderMarkdown('```ts\nconst answer: number = 42\n```\n')
+    expect(html).toContain('class="skein-md-code"')
+    expect(html).toContain('class="skein-md-code-lang">ts</span>')
+    expect(html).toContain('data-copy')
+    expect(html).toContain('class="language-ts"')
+    const root = document.createElement('div')
+    root.innerHTML = html
+    await hydrateMarkdown(root, {})
+    expect(root.querySelector('.skein-md-code')?.getAttribute('data-highlighted')).toBe('true')
+    expect(root.querySelector('.skein-md-code code .hljs-keyword')).not.toBeNull()
   })
 })

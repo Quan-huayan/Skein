@@ -1,0 +1,32 @@
+{
+  "name": "@skein/plugin-markdown-view",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "按需读取 vault Markdown 并展示阅读层；供 label 说明和 note 协议复用。",
+  "sideEffects": false,
+  "files": ["dist"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "markdown-it": "^15.0.3"
+  },
+  "peerDependencies": {
+    "@skein/protocol": "workspace:*",
+    "cordis": "^4.0.0-rc.13"
+  },
+  "devDependencies": {
+    "@skein/protocol": "workspace:*",
+    "@skein/plugin-storage-fs": "workspace:*",
+    "cordis": "4.0.0-rc.13"
+  }
+}

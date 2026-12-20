@@ -41,7 +41,8 @@ export class DragService extends Service implements Drag {
     if (this.session || event.button !== 0) return false
     const capture =
       event.currentTarget instanceof Element ? event.currentTarget : null
-    capture?.setPointerCapture?.(event.pointerId)
+    // 不在这里 setPointerCapture：有些 WebView 在 pointerdown 就捕获后不再派发
+    // click，顶栏按钮会变成“拖得动、点不动”。等真正越过阈值再捕获。
     this.session = {
       payload,
       handlers,
@@ -72,7 +73,14 @@ export class DragService extends Service implements Drag {
     const dy = event.clientY - session.startY
     const threshold = session.handlers.threshold ?? 5
     if (!session.moved && Math.hypot(dx, dy) < threshold) return
-    if (!session.moved) session.moved = true
+    if (!session.moved) {
+      session.moved = true
+      try {
+        session.capture?.setPointerCapture?.(session.pointerId)
+      } catch {
+        // 元素在拖动前已经被 screen reconcile 换掉时，window 上的监听仍然够用。
+      }
+    }
     session.handlers.onMove(this.state(event, dx, dy, true))
   }
 
@@ -106,7 +114,11 @@ export class DragService extends Service implements Drag {
     const session = this.session
     if (!session) return
     this.session = null
-    session.capture?.releasePointerCapture?.(session.pointerId)
+    try {
+      session.capture?.releasePointerCapture?.(session.pointerId)
+    } catch {
+      // 捕获元素已经移除时忽略；浏览器会自动释放。
+    }
     window.removeEventListener('pointermove', this.move)
     window.removeEventListener('pointerup', this.up)
     window.removeEventListener('pointercancel', this.cancelEvent)

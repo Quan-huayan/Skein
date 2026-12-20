@@ -33,32 +33,16 @@ function status(): string {
 }
 
 describe('编辑器事件流', () => {
-  it('预览：渲染 markdown，且 HTML 被转义', async () => {
+  it('Live Preview 直接渲染 Markdown 块，源码里的 HTML 不变成 DOM', async () => {
     harness = await bootUi({
-      'notes/a.md': '# 标题\n\n**粗体** 和 `code`\n\n<script>alert(1)</script>\n',
+      'notes/a.md': '# 标题\n\n> [!note] 提示\n> **粗体**\n\n<script>alert(1)</script>\n',
     })
     await openFirstNote(harness)
 
-    editorButton('预览').click()
-    await waitFor(() => !document.querySelector<HTMLElement>('.skein-editor-preview')!.hidden)
-
-    const preview = document.querySelector<HTMLElement>('.skein-editor-preview')!
-    expect(preview.querySelector('h1')?.textContent).toBe('标题')
-    expect(preview.querySelector('strong')?.textContent).toBe('粗体')
-    expect(preview.querySelector('code')?.textContent).toBe('code')
-    expect(preview.querySelector('script')).toBeNull()
-    expect(preview.textContent).toContain('<script>')
-
-    editorButton('编辑').click()
-    await waitFor(() => document.querySelector<HTMLElement>('.skein-editor-preview')!.hidden)
-  })
-
-  it('设置 editor.preview 后，打开笔记默认显示预览', async () => {
-    harness = await bootUi({ 'notes/a.md': '# 标题\n\n正文\n' })
-    await harness.app.ctx.settings.set('editor.preview', true)
-    await openFirstNote(harness)
-    await waitFor(() => !document.querySelector<HTMLElement>('.skein-editor-preview')!.hidden)
-    expect(editorButton('编辑')).toBeDefined()
+    await waitFor(() => document.querySelector('.skein-md-callout') !== null)
+    expect(document.querySelector('.skein-md-callout strong')?.textContent).toBe('粗体')
+    expect(document.querySelector('.skein-editor script')).toBeNull()
+    expect(document.querySelector('.cm-content')?.textContent).toContain('<script>')
   })
 
   it('有未保存内容时放置 block：先保存，再放置成功', async () => {

@@ -1,0 +1,30 @@
+{
+  "name": "@skein/plugin-schedule",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "日程管理：vault 内持久化日程、议程面板与状态栏下一项。",
+  "sideEffects": false,
+  "files": ["dist"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "peerDependencies": {
+    "@skein/protocol": "workspace:*",
+    "@skein/plugin-status": "workspace:*",
+    "cordis": "^4.0.0-rc.13"
+  },
+  "devDependencies": {
+    "@skein/protocol": "workspace:*",
+    "@skein/plugin-status": "workspace:*",
+    "cordis": "4.0.0-rc.13"
+  }
+}

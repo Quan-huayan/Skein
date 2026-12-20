@@ -21,11 +21,8 @@ import {
 	type ViewUpdate,
 	WidgetType,
 } from "@codemirror/view";
-import {
-	type NoteAssets,
-	hydrateMarkdown,
-	renderMarkdown,
-} from "@skein/plugin-text";
+import type { NoteAssets } from "@skein/plugin-text";
+import { hydrateMarkdown, renderMarkdown } from "@skein/plugin-text/markdown";
 
 export interface LivePreviewHooks {
 	toggleTask?(line: number, checked: boolean): void;
@@ -250,6 +247,8 @@ class MarkdownBlockWidget extends WidgetType {
 		const wrap = document.createElement("div");
 		wrap.className = "cm-lp-block skein-markdown";
 		wrap.dataset.block = this.kind;
+		// 表格需要自己的横向滚动容器；其它块不要套用行内元素的 class。
+		if (this.kind === "table") wrap.classList.add("cm-lp-table");
 		if (this.kind === "footnote") {
 			const match = /^\s*\[\^([^\]]+)\]:\s*([\s\S]*)$/.exec(this.source);
 			if (match) {

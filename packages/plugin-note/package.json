@@ -1,0 +1,37 @@
+{
+  "name": "@skein/plugin-note",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Markdown 笔记节点：节点只存文件路径引用，阅读走 Markdown 资源阅读层。",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "peerDependencies": {
+    "@skein/protocol": "workspace:*",
+    "@skein/plugin-protocols": "workspace:*",
+    "@skein/plugin-markdown-view": "workspace:*",
+    "cordis": "^4.0.0-rc.13",
+    "@skein/plugin-text": "workspace:*"
+  },
+  "devDependencies": {
+    "@skein/protocol": "workspace:*",
+    "@skein/plugin-protocols": "workspace:*",
+    "@skein/plugin-markdown-view": "workspace:*",
+    "@skein/plugin-storage-fs": "workspace:*",
+    "cordis": "4.0.0-rc.13",
+    "@skein/plugin-text": "workspace:*"
+  }
+}

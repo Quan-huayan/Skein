@@ -14,6 +14,21 @@
       "development": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./markdown": {
+      "development": "./src/domain/markdown.ts",
+      "types": "./dist/domain/markdown.d.ts",
+      "default": "./dist/domain/markdown.js"
+    },
+    "./contract": {
+      "development": "./src/contract.ts",
+      "types": "./dist/contract.d.ts",
+      "default": "./dist/contract.js"
+    },
+    "./blocks": {
+      "development": "./src/domain/blocks.ts",
+      "types": "./dist/domain/blocks.d.ts",
+      "default": "./dist/domain/blocks.js"
     }
   },
   "scripts": {
@@ -36,6 +51,7 @@
     "cordis": "4.0.0-rc.13"
   },
   "dependencies": {
+    "highlight.js": "^11.12.0",
     "katex": "^0.19.1",
     "markdown-it": "^15.0.3",
     "markdown-it-footnote": "^4.0.0",

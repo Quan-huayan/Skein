@@ -45,6 +45,102 @@
     },
     {
       "path": "./packages/plugin-i18n"
+    },
+    {
+      "path": "./packages/plugin-organize"
+    },
+    {
+      "path": "./packages/plugin-ai"
+    },
+    {
+      "path": "./packages/plugin-status"
+    },
+    {
+      "path": "./packages/plugin-todos"
+    },
+    {
+      "path": "./packages/plugin-schedule"
+    },
+    {
+      "path": "./packages/plugin-pdf"
+    },
+    {
+      "path": "./packages/plugin-export-pdf"
+    },
+    {
+      "path": "./packages/plugin-macro"
+    },
+    {
+      "path": "./packages/plugin-entry"
+    },
+    {
+      "path": "./packages/plugin-protocols"
+    },
+    {
+      "path": "./packages/plugin-pointer"
+    },
+    {
+      "path": "./packages/plugin-label"
+    },
+    {
+      "path": "./packages/plugin-workbench"
+    },
+    {
+      "path": "./packages/bundle-v2"
+    },
+    {
+      "path": "./packages/plugin-entry-v2"
+    },
+    {
+      "path": "./packages/plugin-markdown-view"
+    },
+    {
+      "path": "./packages/plugin-note"
+    },
+    {
+      "path": "./packages/plugin-search-v2"
+    },
+    {
+      "path": "./packages/plugin-commands-v2"
+    },
+    {
+      "path": "./packages/plugin-command-palette-v2"
+    },
+    {
+      "path": "./packages/plugin-help-v2"
+    },
+    {
+      "path": "./packages/plugin-screen-v2"
+    },
+    {
+      "path": "./packages/plugin-editor-v2"
+    },
+    {
+      "path": "./packages/plugin-pdf-v2"
+    },
+    {
+      "path": "./packages/plugin-macro-v2"
+    },
+    {
+      "path": "./packages/plugin-relation"
+    },
+    {
+      "path": "./packages/plugin-block"
+    },
+    {
+      "path": "./packages/plugin-organize-v2"
+    },
+    {
+      "path": "./packages/plugin-status-v2"
+    },
+    {
+      "path": "./packages/plugin-export-pdf-v2"
+    },
+    {
+      "path": "./packages/plugin-toolbar-v2"
+    },
+    {
+      "path": "./packages/plugin-stage"
     }
   ]
 }

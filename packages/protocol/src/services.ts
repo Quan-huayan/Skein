@@ -10,6 +10,7 @@ import type {
   DropPlan,
   Hash,
   LayoutKind,
+  LinkForm,
   MenuItem,
   NodeId,
   Point,
@@ -17,6 +18,7 @@ import type {
   RoleName,
   Size,
   Transform,
+  WorldView,
 } from './types.js'
 
 export interface StorageEntry {
@@ -134,6 +136,50 @@ export interface Drag {
   cancel(): void
 }
 
+/** 一次指针拖拽会话的当前位置与位移。位移是相对 pointerdown 的屏幕像素。 */
+export interface PointerState {
+  readonly event: PointerEvent
+  readonly startX: number
+  readonly startY: number
+  readonly clientX: number
+  readonly clientY: number
+  readonly dx: number
+  readonly dy: number
+  /** 是否已经超过阈值；未超过时仍可能是一次点击。 */
+  readonly moved: boolean
+}
+
+export interface PointerHandlers {
+  /** pointerdown 时同步调用，此时 moved=false。 */
+  onDown?(state: PointerState): void
+  /** 只在越过阈值后调用；越过阈值的那次移动也会调用。 */
+  onMove?(state: PointerState): void
+  /** 正常抬起（包括从 pointermove 推断出的松开）。 */
+  onEnd?(state: PointerState): void
+  /** pointercancel / 窗口失焦等异常结束。 */
+  onCancel?(state: PointerState): void
+}
+
+export interface PointerOptions {
+  /** 位移阈值，默认 3px。与现有画布交互保持一致。 */
+  threshold?: number
+  /** 拖拽期间添加 is-pointer-dragging 的元素；默认 event.currentTarget。 */
+  indicator?: Element | null
+}
+
+/**
+ * UI 运行时唯一的指针会话服务。
+ *
+ * 负责阈值、取消、以及所有结束路径的幂等收尾；
+ * payload / drop / 迁移语义仍留在调用方。插件不应该再直接管理 window 上的
+ * pointermove / pointerup / pointercancel。
+ */
+export interface Pointer {
+  readonly active: boolean
+  begin(event: PointerEvent, handlers: PointerHandlers, options?: PointerOptions): boolean
+  cancel(): boolean
+}
+
 export interface ScreenMount {
   /** 重新应用当前 screen 投影（视图 surface 异步创建后调用）。 */
   refresh(): void
@@ -208,9 +254,19 @@ export interface UI {
   startConnect(id: NodeId): void
   /** port pointerdown 直接开始拉线。 */
   beginConnectDrag(id: NodeId, event: PointerEvent): void
+  /** 把某个关系节点的标签变成内联输入框，并选中原文。 */
+  editLabel(id: NodeId): void
+  /** 在 pill / tag / card 三种关系形态间循环；形态写回 node.state。 */
+  cycleLinkForm(id: NodeId): void
+  /** 插件可以按 node.type 接管 screen 树里的节点，而不必修改 ViewHost。 */
+  registerScreenType(type: string, mount: ScreenNodeMount): () => void
 
   registerItemType(type: string, spec: { supports: RoleName[] }): () => void
   registerRole(type: string, role: RoleName, adapter: RoleAdapter): () => void
+  /** 当前 world 视图。视图是呈现选择，不写回 doc。 */
+  view(): WorldView
+  /** 切换 world 视图；不改 workspace.json，只更新 Meta。 */
+  setView(view: WorldView): void
   /** ViewState 是 Meta 缓存；把待写队列落干，供关闭前/测试用。 */
   flushViewState(): Promise<void>
 }
@@ -234,8 +290,10 @@ export interface BundleEntry {
   id?: string
   label?: string
   description?: string
-  /** 默认 true；显式 false 的插件可由设置的 `plugin.<id>` 开关在下次启动时过滤。 */
+  /** 默认 true；显式 false 的插件可由设置的 `plugin.<id>` 开关实时装卸。 */
   required?: boolean
+  /** 可选插件首次启动是否开启；缺省 true。显式 false 时需要用户在设置里打开。 */
+  defaultEnabled?: boolean
 }
 
 export interface SkeinBundle {
@@ -322,7 +380,9 @@ export interface ScreenOverlay {
  * 持久界面（desk/editor）由插件把 DOM 挂到 `host()`，布局仍进 workspace doc。
  */
 export interface Screen {
-  /** screen host；null 表示 ui 还没 mount。 */
+  /** 把唯一 screen host 挂到应用根（壳 / 舞台）下。 */
+  mount(host: HTMLElement): void
+  /** screen host；null 表示还没 mount。 */
   host(): HTMLElement | null
   /** 压入一个浮层；栈顶独占 Esc 与焦点。 */
   overlay(options: ScreenOverlayOptions): ScreenOverlay

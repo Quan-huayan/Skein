@@ -4,6 +4,9 @@ import type {
   DocError,
   DocOp,
   Hash,
+  LabelIntentEvent,
+  LinkForm,
+  LinkFormIntentEvent,
   Node,
   SkeinError,
   Storage,
@@ -44,6 +47,14 @@ const OPERATION = Symbol.for('skein.operation')
 /** 连接短语节点的 item type；它和普通概念节点一样只是 doc 里的一个节点。 */
 const LINK_NODE_TYPE = 'link'
 const LINK_NODE_SIZE = { w: 120, h: 34 }
+const DEFAULT_LINK_LABEL = '关系'
+const LINK_FORMS: readonly LinkForm[] = ['pill', 'tag', 'card']
+const LINK_FORM_SIZES: Record<LinkForm, { w: number; h: number }> = {
+  pill: { w: 120, h: 34 },
+  tag: { w: 104, h: 28 },
+  card: { w: 220, h: 104 },
+}
+
 
 const parentOf = (doc: WorkspaceDoc, id: string): string | undefined =>
   Object.values(doc.nodes).find((node) => node.children?.includes(id))?.id
@@ -95,8 +106,8 @@ export class WorkspaceService extends Service implements Workspace {
       return
     }
 
-    const label = event.label?.trim()
-    if (!label) return
+    // 连接就是直接插入；不再要求先填一个模态框。默认「关系」会在下一帧进入内联编辑。
+    const label = event.label?.trim() || DEFAULT_LINK_LABEL
     const parent = parentOf(doc, event.from)
     if (!parent) return
     const nodeId = `link-${randomId().slice(0, 8)}`
@@ -112,6 +123,32 @@ export class WorkspaceService extends Service implements Workspace {
     })
     await this.apply({ op: 'connect', edge: edge(event.from, nodeId) })
     await this.apply({ op: 'connect', edge: edge(nodeId, event.to) })
+    // 两条边都落完再请求内联编辑，避免后续 applyDoc 把正在输入的元素重建掉。
+    this.providerCtx.emit('ui/label-edit', { id: nodeId })
+  }
+
+  /** 内联编辑器只发 intent；label 合法性在 setLabel DocOp 里校验一次。 */
+  async setLinkLabel(id: string, label: string): Promise<void> {
+    const node = this.current.nodes[id]
+    if (!node || node.type !== LINK_NODE_TYPE) return
+    const next = label.trim()
+    if (!next || next === node.label) return
+    await this.apply({ op: 'setLabel', id, label: next })
+  }
+
+  async setLinkForm(id: string, form: LinkForm): Promise<void> {
+    const node = this.current.nodes[id]
+    if (!node || node.type !== LINK_NODE_TYPE || !LINK_FORMS.includes(form)) return
+    await this.apply({ op: 'setState', id, role: 'link', patch: { form } })
+    const current = this.current.nodes[id]
+    if (!current?.placement) return
+    // 先用 ui 的真实测量结果（长度会影响 pill/tag 宽度），再同步 placement 尺寸。
+    const size = this.ui.measure(id, {})
+    await this.apply({
+      op: 'setPlacement',
+      id,
+      box: { w: size.w || LINK_FORM_SIZES[form].w, h: size.h || LINK_FORM_SIZES[form].h },
+    })
   }
 
   async load(): Promise<void> {
@@ -265,6 +302,28 @@ export async function apply(ctx: Context): Promise<void> {
   })
   ctx.on('ui/disconnect-intent', (event) => {
     void service.apply({ op: 'disconnect', id: event.id }).catch((error: unknown) => ctx.logger.error(error))
+  })
+  ctx.on('ui/label-intent', (event: LabelIntentEvent) => {
+    void service.setLinkLabel(event.id, event.label).catch((error: unknown) => ctx.logger.error(error))
+  })
+  ctx.on('ui/link-form-intent', (event: LinkFormIntentEvent) => {
+    void service.setLinkForm(event.id, event.form).catch((error: unknown) => ctx.logger.error(error))
+  })
+
+  ctx.commands.register({ plugin: 'workspace', name: 'link.label' }, async (args) => {
+    const record = typeof args === 'object' && args !== null ? (args as Record<string, unknown>) : {}
+    if (typeof record.id !== 'string' || typeof record.label !== 'string') {
+      throw new Error('workspace.link.label 需要 { id, label }')
+    }
+    await service.setLinkLabel(record.id, record.label)
+  })
+  ctx.commands.register({ plugin: 'workspace', name: 'link.form' }, async (args) => {
+    const record = typeof args === 'object' && args !== null ? (args as Record<string, unknown>) : {}
+    const form = record.form
+    if (typeof record.id !== 'string' || (form !== 'pill' && form !== 'tag' && form !== 'card')) {
+      throw new Error('workspace.link.form 需要 { id, form: pill | tag | card }')
+    }
+    await service.setLinkForm(record.id, form)
   })
   // item type / adapter 变化会改变角色解析，doc 不动，投影重建。
   ctx.on('ui/registry-changed', () => {

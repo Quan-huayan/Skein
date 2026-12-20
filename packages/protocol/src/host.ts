@@ -36,6 +36,16 @@ export interface StoreHost {
   watch(scope: string): AsyncIterable<string>
 }
 
+/**
+ * 打开外部目标（URL / Deep Link）的宿主能力。
+ *
+ * 浏览器打开新页，Tauri 交给系统默认应用——这是宿主差异，不应该出现在
+ * entry 等功能插件里。Host 适配层提供实现，插件只通过 Cordis 服务调用。
+ */
+export interface ExternalHost {
+  open(target: string): Promise<void>
+}
+
 /** IPC 的最小形状；v1 只需要 fs / store，窗口与资源后置。 */
 export interface IpcHost {
   invoke<T>(command: string, args?: Record<string, unknown>): Promise<T>

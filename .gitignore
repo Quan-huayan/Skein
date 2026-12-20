@@ -13,6 +13,8 @@ out/
 # Rust / Tauri
 packages/host/src-tauri/target/
 target/
+# `tauri android init` 生成的 Android 工程：含本机 SDK / 签名路径，不入库
+packages/host/src-tauri/gen/android/
 
 # tests and coverage
 coverage/

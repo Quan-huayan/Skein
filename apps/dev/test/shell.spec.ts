@@ -79,15 +79,31 @@ describe('dev shell 事件流', () => {
     expect(document.querySelector('.skein-topbar')).not.toBeNull()
     expect([...document.querySelectorAll<HTMLButtonElement>('.skein-topbar button')].map((button) => button.dataset.command)).toEqual([
       'text/create',
+      'organize/open',
       'search/open',
       'settings/open',
+      'entry/panel',
+      'ai/open',
+      'todos/open',
+      'schedule/open',
+      'pdf/library',
+      'export-pdf/pdf',
+      'macro/open',
     ])
 
     const entries = app!.ctx.commands.contributions('topbar')
     expect(entries.map((entry) => `${entry.ref.plugin}/${entry.ref.name}`)).toEqual([
       'text/create',
+      'organize/open',
       'search/open',
       'settings/open',
+      'entry/panel',
+      'ai/open',
+      'todos/open',
+      'schedule/open',
+      'pdf/library',
+      'export-pdf/pdf',
+      'macro/open',
     ])
     const create = entries.find((entry) => entry.ref.name === 'create')!
     expect(create.contribution).toMatchObject({ label: '新建笔记', icon: '＋', placement: 'topbar' })
@@ -100,6 +116,52 @@ describe('dev shell 事件流', () => {
     expect(settingsButton.querySelector('.topbar-icon')?.textContent).toBe('⚙')
     expect(settingsButton.querySelector('.topbar-label')?.textContent).toBe('设置')
     expect(settingsButton.title).toBe('打开设置')
+  })
+
+  it('顶栏搜索按钮打开搜索面板（不依赖键盘快捷键）', async () => {
+    await setup(true)
+    commandButton('search/open')!.click()
+    await waitFor(() => document.querySelector('.skein-search') !== null)
+    expect(document.querySelector('.skein-search-input')).not.toBeNull()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await waitFor(() => document.querySelector('.skein-search') === null)
+  })
+
+  it('停用搜索插件重启后，旧顶栏搜索按钮会被移除，不会留下死按钮', async () => {
+    const fs = memoryFs({ 'notes/a.md': '# A\n' })
+    const store = memoryStore()
+    const start = async (): Promise<void> => {
+      stage = document.createElement('div')
+      hud = document.createElement('div')
+      hud.className = 'hud'
+      topbar = document.createElement('div')
+      topbar.className = 'topbar'
+      topbar.hidden = true
+      document.body.append(stage, topbar)
+      Object.defineProperty(stage, 'clientWidth', { configurable: true, value: 1280 })
+      Object.defineProperty(stage, 'clientHeight', { configurable: true, value: 800 })
+      app = await boot({ host: { fs, store }, bundle })
+      app.ctx.ui.mount(stage)
+      dispose = await createShell(app, { stage, hud, topbar }, { debug: false, hostLabel: 'local' })
+      await waitFor(() => document.querySelector('.skein-topbar') !== null)
+    }
+
+    await start()
+    expect(commandButton('search/open')).not.toBeNull()
+    await app!.ctx.settings.set('plugin.search', false)
+    dispose?.()
+    dispose = null
+    await app?.dispose()
+    app = null
+    document.body.replaceChildren()
+    dispose = null
+
+    await start()
+    await waitFor(() => commandButton('search/open') === null)
+    expect(
+      Object.values(app!.ctx.workspace.doc().nodes).some((node) => node.id === 'command-search-open'),
+    ).toBe(false)
+    expect(commandButton('settings/open')).not.toBeNull()
   })
 
   it('发布构建（debug=false）隐藏 HUD、不注册重置按钮', async () => {
@@ -147,9 +209,17 @@ describe('dev shell 事件流', () => {
     expect(button.title).toBe('测试贡献')
     expect([...document.querySelectorAll<HTMLButtonElement>('.skein-topbar button')].map((entry) => entry.dataset.command)).toEqual([
       'text/create',
+      'organize/open',
       'search/open',
       'demo/paint',
       'settings/open',
+      'entry/panel',
+      'ai/open',
+      'todos/open',
+      'schedule/open',
+      'pdf/library',
+      'export-pdf/pdf',
+      'macro/open',
     ])
     expect(commandButton('demo/hidden')).toBeNull()
 
@@ -158,8 +228,10 @@ describe('dev shell 事件流', () => {
 
     unregister()
     unregisterHidden()
-    expect(commandButton('demo/paint')).not.toBeNull()
-    expect(Object.values(app!.ctx.workspace.doc().nodes).some((node) => node.id === 'command-demo-paint')).toBe(true)
+    await waitFor(() => commandButton('demo/paint') === null)
+    expect(
+      Object.values(app!.ctx.workspace.doc().nodes).some((node) => node.id === 'command-demo-paint'),
+    ).toBe(false)
   })
 
   it('双击空白画布在指针位置新建卡片', async () => {
@@ -170,6 +242,18 @@ describe('dev shell 事件流', () => {
       (node) => node.placement?.x === 280 && node.placement?.y === 225,
     )
     expect(created).toBeDefined()
+  })
+
+  it('列表视图双击行不会在背后新建卡片', async () => {
+    await setup(true)
+    await app!.ctx.commands.run({ plugin: 'organize', name: 'view', args: { view: 'list' } })
+    await waitFor(() => document.querySelector('.skein-note-row') !== null)
+    const before = noteCount()
+    document.querySelector('.skein-note-row')!.dispatchEvent(
+      new MouseEvent('dblclick', { bubbles: true, clientX: 400, clientY: 120 }),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    expect(noteCount()).toBe(before)
   })
 
   it('Ctrl+N 新建笔记；在输入框里不触发', async () => {

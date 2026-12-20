@@ -1,0 +1,30 @@
+{
+	"name": "@skein/plugin-organize",
+	"version": "0.0.0",
+	"type": "module",
+	"description": "视图、收纳与显式整理：画布 / 列表切换，收纳槽往返，一次撤销的自动排版。",
+	"sideEffects": false,
+	"files": [
+		"dist"
+	],
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"development": "./src/index.ts",
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		}
+	},
+	"scripts": {
+		"build": "tsc -b"
+	},
+	"peerDependencies": {
+		"@skein/protocol": "workspace:*",
+		"cordis": "^4.0.0-rc.13"
+	},
+	"devDependencies": {
+		"@skein/protocol": "workspace:*",
+		"cordis": "4.0.0-rc.13"
+	}
+}

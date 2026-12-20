@@ -1,0 +1,37 @@
+{
+  "name": "@skein/plugin-block",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "v2 块节点：引用 note 的 block 定位器，按协议渲染卡片并打开来源笔记。",
+  "sideEffects": false,
+  "files": ["dist"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": { "build": "tsc -b" },
+  "peerDependencies": {
+    "@skein/plugin-note": "workspace:*",
+    "@skein/plugin-pointer": "workspace:*",
+    "@skein/plugin-protocols": "workspace:*",
+    "@skein/plugin-text": "workspace:*",
+    "@skein/protocol": "workspace:*",
+    "cordis": "^4.0.0-rc.13"
+  },
+  "devDependencies": {
+    "@skein/host": "workspace:*",
+    "@skein/plugin-markdown-view": "workspace:*",
+    "@skein/plugin-note": "workspace:*",
+    "@skein/plugin-protocols": "workspace:*",
+    "@skein/plugin-storage-fs": "workspace:*",
+    "@skein/plugin-text": "workspace:*",
+    "@skein/plugin-workbench": "workspace:*",
+    "@skein/protocol": "workspace:*",
+    "cordis": "4.0.0-rc.13"
+  }
+}

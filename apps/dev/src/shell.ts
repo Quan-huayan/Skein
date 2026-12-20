@@ -1,5 +1,7 @@
 import type { BootedApp } from '@skein/host'
 import type { CommandRef, SettingItem } from '@skein/protocol'
+import type { VaultController } from './vaults.js'
+import { registerVaultUi } from './vault-ui.js'
 
 export interface ShellElements {
   stage: HTMLElement
@@ -11,6 +13,8 @@ export interface ShellElements {
 export interface ShellOptions {
   debug: boolean
   hostLabel: string
+  /** 切换仓库只在组装层可用；测试 / 嵌入方不传时不渲染仓库入口。 */
+  vaults?: VaultController
   onReset?: () => void
 }
 
@@ -91,9 +95,39 @@ export async function createShell(
   const unregisterPlugins = settingsService.section({
     id: 'plugins',
     title: '插件',
-    description: '开关在下次启动生效；核心插件不可关闭。',
+    description: '开关立即生效；核心插件不可关闭。',
     items: pluginItems,
   })
+
+  const switchVault = async (id: string): Promise<void> => {
+    const vaults = options.vaults
+    if (!vaults) return
+    try {
+      // 先 flush 并拆掉当前 Cordis root，随后才切换宿主当前仓库；反过来会把
+      // 这篇旧仓库的未保存内容写进新仓库。
+      await app.dispose()
+      try {
+        await vaults.activate(id)
+      } catch (error) {
+        console.error('[skein] 切换仓库失败', error)
+        try {
+          sessionStorage.setItem(
+            'skein:vault-error',
+            error instanceof Error ? error.message : '切换仓库失败',
+          )
+        } catch {
+          // private mode / 无 storage：刷新后仍回到旧仓库即可。
+        }
+      }
+    } catch (error) {
+      console.error('[skein] 保存当前仓库失败', error)
+    }
+    location.reload()
+  }
+
+  const unregisterVaultUi = options.vaults
+    ? registerVaultUi(app.ctx, options.vaults, switchVault)
+    : () => undefined
 
   let hudVisible = (await settingsService.get<boolean>('debug.hud')) ?? options.debug
   let disposed = false
@@ -116,7 +150,7 @@ export async function createShell(
     hud.innerHTML = [
       `host: ${options.hostLabel} · vault: ${vaultPaths.join(', ') || '(empty)'}`,
       `notes: <b>${noteCount()}</b> · camera: x=<b>${camera.x.toFixed(0)}</b> y=<b>${camera.y.toFixed(0)}</b> zoom=<b>${camera.zoom.toFixed(2)}</b>`,
-      '拖动卡片 · 点卡片「连接」或 Shift+拖拽建立概念连接 · 空白处拖动平移',
+      '拖动卡片 · 从端口拖线或 Shift+拖拽建立概念连接 · 空白处拖动平移',
       '滚轮缩放 · 双击空白新建',
       conflict ? '<span class="conflict">写入冲突：只读，不覆盖</span>' : '',
     ]
@@ -148,6 +182,15 @@ export async function createShell(
       toolbar = node
     }
     const entries = app.ctx.commands.contributions('topbar')
+    const desired = new Set(entries.map((entry) => `command-${entry.ref.plugin}-${entry.ref.name}`))
+    // 工具条是贡献的投影：插件停用 / 命令注销后，旧 command 节点不能继续留成死按钮。
+    const stale = (app.ctx.workspace.doc().nodes[toolbar.id]?.children ?? []).filter((childId) => {
+      const child = app.ctx.workspace.doc().nodes[childId]
+      return child?.type === 'command' && !desired.has(childId)
+    })
+    for (const childId of stale) {
+      await app.ctx.workspace.apply({ op: 'remove', id: childId })
+    }
     for (const entry of entries) {
       const id = `command-${entry.ref.plugin}-${entry.ref.name}`
       const current = app.ctx.workspace.doc()
@@ -201,6 +244,8 @@ export async function createShell(
   }
 
   const onDoubleClick = (event: MouseEvent): void => {
+    // 列表是阅读面；双击行不应该在背后新建卡片。
+    if (app.ctx.ui.view() === 'list') return
     const target = event.target as HTMLElement | null
     if (
       target?.closest(
@@ -249,6 +294,7 @@ export async function createShell(
     disposed = true
     unregisterDev()
     unregisterPlugins()
+    unregisterVaultUi()
     offCamera()
     offApplied()
     offConflict()

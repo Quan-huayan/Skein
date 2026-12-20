@@ -318,17 +318,106 @@ md.renderer.rules.math_block = (tokens, idx) => {
     : ''
 }
 
-// ---- mermaid：先渲染成占位，hydrate 时按需换 SVG ----
-const defaultFence = md.renderer.rules.fence
-md.renderer.rules.fence = (tokens, idx, options, env, self) => {
+// ---- 代码块：带语言标签 / 复制按钮的容器，语法高亮在 hydrate 时懒加载 ----
+// 不用 markdown-it 的默认 fence，因为它只产出裸 <pre>；复制和语言标签都需要外层。
+md.renderer.rules.fence = (tokens, idx) => {
   const token = tokens[idx]
-  const lang = token?.info.trim().split(/\s+/)[0] ?? ''
-  if (token && lang === 'mermaid') {
+  if (!token) return ''
+  const info = token.info.trim()
+  const lang = info.split(/\s+/)[0] ?? ''
+  const code = escapeHtml(token.content)
+  if (lang === 'mermaid') {
     return `<div class="skein-md-mermaid" data-code="${escapeHtml(token.content)}" data-line="${
       token.map?.[0] ?? 0
-    }"><pre><code>${escapeHtml(token.content)}</code></pre></div>`
+    }"><pre><code>${code}</code></pre></div>`
   }
-  return defaultFence ? defaultFence(tokens, idx, options, env, self) : ''
+  const label = lang || 'text'
+  return `<div class="skein-md-code" data-code="${escapeHtml(token.content)}" data-lang="${escapeHtml(
+    lang,
+  )}" data-line="${token.map?.[0] ?? 0}">
+<div class="skein-md-code-head"><span class="skein-md-code-lang">${escapeHtml(label)}</span><button type="button" class="skein-md-copy" data-copy>复制</button></div>
+<pre><code class="language-${escapeHtml(lang || 'text')}">${code}</code></pre></div>`
+}
+
+let highlightModule: Promise<typeof import('highlight.js/lib/common')> | null = null
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    // 权限被拒 / 非安全上下文时退到选区复制。
+  }
+  try {
+    const area = document.createElement('textarea')
+    area.value = text
+    area.setAttribute('readonly', '')
+    area.style.position = 'fixed'
+    area.style.opacity = '0'
+    document.body.append(area)
+    area.select()
+    const ok = document.execCommand('copy')
+    area.remove()
+    return ok
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 代码块交互：复制按钮即时可用；语法高亮懒加载 highlight.js，只对认识的
+ * 语言着色。不认识的语言保留等宽源码，不让格式错误破坏阅读。
+ */
+async function hydrateCodeBlocks(root: HTMLElement): Promise<void> {
+  const blocks = [...root.querySelectorAll<HTMLElement>('.skein-md-code[data-code]')]
+  if (blocks.length === 0) return
+  for (const block of blocks) {
+    const button = block.querySelector<HTMLButtonElement>('[data-copy]')
+    if (button) {
+      button.addEventListener('click', (event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        void copyText(block.dataset.code ?? '').then((ok) => {
+          if (!button.isConnected) return
+          button.textContent = ok ? '已复制' : '复制失败'
+          button.dataset.copied = ok ? 'true' : 'false'
+          setTimeout(() => {
+            if (!button.isConnected) return
+            button.textContent = '复制'
+            delete button.dataset.copied
+          }, 1400)
+        })
+      })
+    }
+  }
+  const languages = blocks.map((block) => (block.dataset.lang ?? '').trim().toLowerCase())
+  if (!languages.some(Boolean)) return
+  let hljs: (typeof import('highlight.js/lib/common'))['default'] | undefined
+  try {
+    highlightModule ??= import('highlight.js/lib/common')
+    const loaded = await highlightModule
+    hljs = loaded.default
+  } catch {
+    return
+  }
+  if (!hljs) return
+  for (const [index, block] of blocks.entries()) {
+    const lang = languages[index] ?? ''
+    if (!lang || !hljs.getLanguage(lang)) continue
+    const code = block.querySelector<HTMLElement>('pre code')
+    if (!code) continue
+    try {
+      code.innerHTML = hljs.highlight(block.dataset.code ?? '', {
+        language: lang,
+        ignoreIllegals: true,
+      }).value
+      block.dataset.highlighted = 'true'
+    } catch {
+      // 高亮失败保留 escape 过的源码。
+    }
+  }
 }
 
 /** 源文件里带 frontmatter 时跳过它。 */
@@ -441,6 +530,8 @@ export async function hydrateMarkdown(root: HTMLElement, hooks: MarkdownHooks, d
       await hydrateMarkdown(el, hooks, depth + 1)
     }),
   )
+
+  await hydrateCodeBlocks(root)
 
   const math = [...root.querySelectorAll<HTMLElement>('.skein-md-math[data-tex]')]
   if (math.length > 0) {

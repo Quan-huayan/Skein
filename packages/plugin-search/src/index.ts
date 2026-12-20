@@ -32,62 +32,70 @@ function appendHighlighted(parent: HTMLElement, text: string, needle: string): v
 
 const CSS = `
 .skein-search-backdrop { position: fixed; inset: 0; z-index: 1400; display: flex; align-items: flex-start;
-  justify-content: center; padding: 10vh 16px 16px; background: rgba(0,0,0,.55); backdrop-filter: blur(4px); }
-.skein-search { display: flex; flex-direction: column; width: min(720px, 100%); max-height: 68vh;
-  overflow: hidden; background: var(--skein-bg-secondary); color: var(--skein-text);
-  border: 1px solid var(--skein-border-strong); border-radius: var(--skein-radius-l);
-  box-shadow: var(--skein-shadow-3); font: var(--skein-ui-size)/1.5 var(--skein-font-ui); }
-.skein-search-head { display: flex; align-items: center; gap: 10px; padding: 11px 14px;
-  border-bottom: 1px solid var(--skein-border); }
+  justify-content: center; padding: clamp(56px, 12vh, 120px) 16px 16px;
+  background: var(--skein-bg-veil); backdrop-filter: blur(8px) saturate(115%);
+  -webkit-backdrop-filter: blur(8px) saturate(115%); }
+.skein-search { display: flex; flex-direction: column; width: min(700px, 100%);
+  max-height: min(660px, 74vh); overflow: hidden; background: var(--skein-bg-secondary);
+  color: var(--skein-text); border: 1px solid var(--skein-border-strong);
+  border-radius: 16px; box-shadow: 0 28px 90px rgba(0, 0, 0, .32), 0 2px 8px rgba(0, 0, 0, .12);
+  font: var(--skein-ui-size)/1.5 var(--skein-font-ui);
+  animation: skein-search-in .14s cubic-bezier(.2, .8, .2, 1); }
+@keyframes skein-search-in { from { opacity: 0; transform: translateY(-8px) scale(.985); } }
+.skein-search-head { display: flex; align-items: center; gap: 12px; flex: none;
+  min-height: 60px; padding: 0 14px 0 18px; border-bottom: 1px solid var(--skein-border); }
 .skein-search-icon { flex: none; display: inline-flex; align-items: center; justify-content: center;
-  width: 20px; height: 20px; color: var(--skein-text-muted); }
-.skein-search-icon svg, .skein-search-result-icon svg { width: 18px; height: 18px; display: block;
+  width: 22px; height: 22px; color: var(--skein-text-muted); }
+.skein-search-icon svg, .skein-search-result-icon svg { width: 19px; height: 19px; display: block;
   fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.skein-search-input { flex: 1; min-width: 0; height: 28px; color: var(--skein-text); background: none;
-  border: 0; outline: none; font: 16px/1.4 var(--skein-font-ui); }
-.skein-search-input::placeholder { color: var(--skein-text-faint); }
+.skein-search-input { flex: 1; min-width: 0; height: 58px; color: var(--skein-text); background: none;
+  border: 0; outline: none; font: 16px/1.4 var(--skein-font-ui); font-weight: 450;
+  letter-spacing: -.01em; }
+.skein-search-input::placeholder { color: var(--skein-text-faint); font-weight: 400; }
 .skein-search-input::-webkit-search-cancel-button { display: none; }
 .skein-search-clear { flex: none; display: inline-flex; align-items: center; justify-content: center;
-  width: 24px; height: 24px; padding: 0; color: var(--skein-text-faint); background: transparent;
-  border: 0; border-radius: var(--skein-radius-s); font: 13px/1 var(--skein-font-ui);
-  cursor: pointer; }
+  width: 26px; height: 26px; padding: 0; color: var(--skein-text-muted); background: var(--skein-bg-alt);
+  border: 1px solid transparent; border-radius: 999px; font: 12px/1 var(--skein-font-ui);
+  cursor: pointer; transition: color .12s ease, background .12s ease; }
 .skein-search-clear[hidden] { display: none; }
 .skein-search-clear:hover { color: var(--skein-text); background: var(--skein-bg-hover); }
 .skein-search-kbd { flex: none; color: var(--skein-text-faint); background: var(--skein-bg-alt);
-  border: 1px solid var(--skein-border); border-radius: 5px; padding: 2px 6px;
+  border: 1px solid var(--skein-border); border-radius: 6px; padding: 3px 7px;
   font: 10px/1.35 var(--skein-font-mono); }
-.skein-search-list { flex: 1; min-height: 0; overflow: auto; padding: 5px; }
-.skein-search-section { padding: 4px 10px 6px; color: var(--skein-text-faint);
-  font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
-.skein-search-result { display: grid; grid-template-columns: 26px minmax(0, 1fr) 18px; align-items: center;
-  gap: 8px; width: 100%; text-align: left; padding: 8px 10px; border: 1px solid transparent;
-  border-radius: var(--skein-radius-m); background: none; color: inherit; cursor: pointer; font: inherit; }
+.skein-search-list { flex: 1; min-height: 0; overflow: auto; padding: 8px; overscroll-behavior: contain; }
+.skein-search-section { padding: 5px 12px 7px; color: var(--skein-text-faint);
+  font-size: 10.5px; font-weight: 600; letter-spacing: .06em; }
+.skein-search-result { display: grid; grid-template-columns: 30px minmax(0, 1fr) 18px; align-items: center;
+  gap: 10px; width: 100%; text-align: left; padding: 10px 12px; border: 1px solid transparent;
+  border-radius: 10px; background: none; color: inherit; cursor: pointer; font: inherit; }
 .skein-search-result:hover { background: var(--skein-bg-hover); }
 .skein-search-result.is-active { background: var(--skein-bg-elevated);
   border-color: var(--skein-border); box-shadow: inset 2px 0 0 var(--skein-accent); }
 .skein-search-result-icon { display: inline-flex; align-items: center; justify-content: center;
-  width: 26px; height: 26px; color: var(--skein-text-faint); }
+  width: 30px; height: 30px; color: var(--skein-text-faint); }
 .skein-search-result.is-active .skein-search-result-icon { color: var(--skein-accent); }
-.skein-search-result-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.skein-search-result-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .skein-search-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: var(--skein-text); font-size: 13.5px; font-weight: 600; }
-.skein-search-sub { display: flex; align-items: baseline; gap: 9px; min-width: 0; }
-.skein-search-path { flex: none; max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: var(--skein-text-faint); font: 10.5px/1.4 var(--skein-font-mono); }
+  color: var(--skein-text); font-size: 14px; font-weight: 600; line-height: 1.35; }
+.skein-search-sub { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.skein-search-path { flex: none; max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--skein-text-faint); font: 11px/1.45 var(--skein-font-mono); }
 .skein-search-snippet { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: var(--skein-text-muted); font-size: 12px; }
-.skein-search-enter { color: var(--skein-accent); font: 12px/1 var(--skein-font-mono);
+.skein-search-enter { color: var(--skein-accent); font: 13px/1 var(--skein-font-mono);
   text-align: center; opacity: 0; }
-.skein-search-result.is-active .skein-search-enter { opacity: .8; }
+.skein-search-result.is-active .skein-search-enter { opacity: .9; }
 .skein-search mark { color: var(--skein-accent); background: var(--skein-accent-soft);
-  border-radius: 2px; padding: 0 1px; }
-.skein-search-empty { padding: 34px 18px 38px; text-align: center; color: var(--skein-text-faint);
+  border-radius: 3px; padding: 0 2px; }
+.skein-search-empty { display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 42px 18px 48px; text-align: center; color: var(--skein-text-faint);
   font-size: 12.5px; }
-.skein-search-empty::before { content: '⌕'; display: block; margin-bottom: 6px;
-  color: var(--skein-text-faint); font-size: 22px; opacity: .55; }
+.skein-search-empty::before { content: '⌕'; margin-bottom: 4px;
+  color: var(--skein-text-faint); font-size: 26px; opacity: .5; }
 .skein-search-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 7px 13px; border-top: 1px solid var(--skein-border); color: var(--skein-text-faint);
-  font-size: 10.5px; }
+  flex: none; padding: 8px 16px; border-top: 1px solid var(--skein-border);
+  color: var(--skein-text-faint); font-size: 10.5px; }
+.skein-search-status { font-variant-numeric: tabular-nums; }
 .skein-search-status[data-error="true"] { color: var(--skein-danger); }
 .skein-search-hint { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .skein-search-hint kbd { color: var(--skein-text-muted); background: var(--skein-bg-alt);
@@ -96,9 +104,14 @@ const CSS = `
 .skein-search-hint i { color: var(--skein-text-faint); font-style: normal; margin: 0 2px; }
 @media (max-width: 640px) {
   .skein-search-backdrop { padding: 8vh 10px 10px; }
-  .skein-search { max-height: 76vh; }
+  .skein-search { max-height: 80vh; border-radius: 14px; }
+  .skein-search-head { min-height: 56px; padding: 0 12px 0 14px; }
+  .skein-search-input { height: 54px; font-size: 16px; }
   .skein-search-hint { display: none; }
-  .skein-search-path { max-width: 50%; }
+  .skein-search-path { max-width: 58%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skein-search { animation: none; }
 }
 `;
 
@@ -176,6 +189,7 @@ class SearchPalette {
 
   private readonly onGlobalKey = (event: KeyboardEvent): void => {
     if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k') return
+    if (event.altKey || event.shiftKey) return
     event.preventDefault()
     this.open()
   }
@@ -427,7 +441,8 @@ class SearchPalette {
     path.className = 'skein-search-path'
     appendHighlighted(path, result.path, needle)
     sub.append(path)
-    if (result.snippet) {
+    // 空查询只展示标题与路径，避免把每一行都塞满摘要；有查询时摘要用来定位命中。
+    if (needle && result.snippet) {
       const snippet = document.createElement('span')
       snippet.className = 'skein-search-snippet'
       appendHighlighted(snippet, result.snippet, needle)
@@ -483,18 +498,20 @@ export const inject = ['index', 'commands', 'screen']
 export function apply(ctx: Context): void {
   injectStyle()
   const palette = new SearchPalette(ctx.index, ctx.commands, ctx.screen)
-  ctx.commands.register(
-    { plugin: 'search', name: 'open' },
-    () => palette.open(),
-    {
-      label: '搜索',
-      icon: '⌕',
-      placement: 'topbar',
-      order: 15,
-      description: '搜索笔记（Ctrl/Cmd+K）',
-    },
+  ctx.effect(() =>
+    ctx.commands.register(
+      { plugin: 'search', name: 'open' },
+      () => palette.open(),
+      {
+        label: '搜索',
+        icon: '⌕',
+        placement: 'topbar',
+        order: 15,
+        description: '搜索笔记（Ctrl/Cmd+K）',
+      },
+    ),
   )
-  ctx.commands.register({ plugin: 'search', name: 'close' }, () => palette.close())
+  ctx.effect(() => ctx.commands.register({ plugin: 'search', name: 'close' }, () => palette.close()))
   ctx.effect(() => () => palette.dispose())
 }
 

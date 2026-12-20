@@ -33,7 +33,7 @@ async function drag(dom: HTMLElement, from: { x: number; y: number }, to: { x: n
   const viewport = dom.querySelector<HTMLElement>('.skein-viewport')
   if (!viewport) throw new Error('没有 viewport')
   card.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: from.x, clientY: from.y, button: 0 }))
-  viewport.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: to.x, clientY: to.y }))
+  viewport.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, buttons: 1, clientX: to.x, clientY: to.y }))
   viewport.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: to.x, clientY: to.y }))
   await app?.ctx.workspace.flush()
 }
