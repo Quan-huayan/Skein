@@ -37,9 +37,10 @@ const triggerOf = (args: unknown): HTMLElement | null => {
  * 挂命令。入口协议与 provider 本身不依赖这两个可选伴侣。
  */
 export function registerEntryCreate(ctx: Context, service: EntryService): void {
-  ctx.inject(['commands', 'workbench'], (sub) => {
+  ctx.inject(['commands', 'workbench', 'screen'], (sub) => {
     const workbench = (sub as unknown as { workbench: WorkbenchPlacer }).workbench
-    const form = new EntryCreateForm(service, (id) => workbench.place(id))
+    const screen = (sub as unknown as { screen: { host(): HTMLElement | null } }).screen
+    const form = new EntryCreateForm(service, (id) => workbench.place(id), () => screen.host())
     sub.effect(() => () => form.dispose())
     sub.effect(() =>
       sub.commands.register(
@@ -59,6 +60,7 @@ class EntryCreateForm {
   constructor(
     private readonly service: Pick<EntryService, 'add'>,
     private readonly place: (id: string) => void,
+    private readonly host: () => HTMLElement | null,
   ) {
     if (typeof document === 'undefined') return
     const signal = this.listeners.signal
@@ -114,6 +116,8 @@ class EntryCreateForm {
 
   private open(trigger: HTMLElement | null): void {
     if (typeof document === 'undefined') return
+    const host = this.host()
+    if (!host) return
     const title = field('名称（可选）', '例如：Notion')
     const url = field('地址', 'https://… 或 app://…')
     const inputs = [title.input, url.input]
@@ -177,7 +181,8 @@ class EntryCreateForm {
     window.dispatchEvent(new CustomEvent('skein:node-popover-open', { detail: { kind: 'entry' } }))
     this.popover = element
     this.trigger = trigger
-    document.body.appendChild(element)
+    element.style.pointerEvents = 'auto'
+    host.appendChild(element)
     trigger?.setAttribute('aria-expanded', 'true')
     inputs[0]?.focus()
   }

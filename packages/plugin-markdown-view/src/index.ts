@@ -1,4 +1,4 @@
-import type { Storage } from '@skein/protocol'
+import type { Screen, ScreenOverlay, Storage } from '@skein/protocol'
 import type { Context } from 'cordis'
 import { Service } from 'cordis'
 import type { MarkdownIt } from 'markdown-it'
@@ -81,9 +81,21 @@ export const injectMarkdownViewStyle = (): void => {
   document.head.appendChild(style)
 }
 
-const closeMarkdownView = (): void => {
-  if (typeof document === 'undefined') return
-  document.querySelector(`.${DIALOG_CLASS}`)?.remove()
+let markdownOverlay: ScreenOverlay | null = null
+let markdownSuppressNextClose = false
+
+const takeSuppress = (): boolean => {
+  const suppress = markdownSuppressNextClose
+  markdownSuppressNextClose = false
+  return suppress
+}
+
+const closeMarkdownView = (suppressCancel = false): void => {
+  const overlay = markdownOverlay
+  if (!overlay) return
+  markdownOverlay = null
+  markdownSuppressNextClose = suppressCancel
+  overlay.close()
 }
 
 const showMarkdownView = (
@@ -91,17 +103,24 @@ const showMarkdownView = (
   path: string,
   html: string | null,
   error: string | null,
+  screen: Screen,
   onEdit?: () => void,
 ): void => {
   if (typeof document === 'undefined') return
-  closeMarkdownView()
+  closeMarkdownView(true)
   injectMarkdownViewStyle()
-  const backdrop = document.createElement('div')
-  backdrop.className = DIALOG_CLASS
+  const overlay = screen.overlay({
+    label: title,
+    className: DIALOG_CLASS,
+    closeOnBackdrop: true,
+    onClose: () => {
+      takeSuppress()
+      if (markdownOverlay === overlay) markdownOverlay = null
+    },
+  })
+  markdownOverlay = overlay
   const dialog = document.createElement('div')
   dialog.className = 'skein-markdown-view-dialog'
-  dialog.setAttribute('role', 'dialog')
-  dialog.setAttribute('aria-modal', 'true')
   const titleId = 'skein-markdown-view-title'
   dialog.setAttribute('aria-labelledby', titleId)
   const head = document.createElement('div')
@@ -143,21 +162,8 @@ const showMarkdownView = (
     body.innerHTML = html ?? ''
   }
   dialog.append(head, body)
-  backdrop.appendChild(dialog)
-  const onKey = (event: KeyboardEvent): void => {
-    if (event.key !== 'Escape') return
-    closeDialog()
-  }
-  function closeDialog(): void {
-    backdrop.remove()
-    document.removeEventListener('keydown', onKey)
-  }
-  close.addEventListener('click', closeDialog)
-  backdrop.addEventListener('pointerdown', (event) => {
-    if (event.target === backdrop) closeDialog()
-  })
-  document.addEventListener('keydown', onKey)
-  document.body.appendChild(backdrop)
+  overlay.element.append(dialog)
+  close.addEventListener('click', () => closeMarkdownView())
   close.focus()
 }
 
@@ -165,18 +171,27 @@ const showMarkdownEditor = (
   title: string,
   path: string,
   source: string,
+  screen: Screen,
   onSave: (source: string) => Promise<void>,
   onCancel: () => void,
 ): void => {
   if (typeof document === 'undefined') return
-  closeMarkdownView()
+  closeMarkdownView(true)
   injectMarkdownViewStyle()
-  const backdrop = document.createElement('div')
-  backdrop.className = DIALOG_CLASS
+  let saved = false
+  const overlay = screen.overlay({
+    label: title,
+    className: DIALOG_CLASS,
+    closeOnBackdrop: true,
+    onClose: () => {
+      const suppress = takeSuppress()
+      if (markdownOverlay === overlay) markdownOverlay = null
+      if (!saved && !suppress) onCancel()
+    },
+  })
+  markdownOverlay = overlay
   const dialog = document.createElement('div')
   dialog.className = 'skein-markdown-view-dialog'
-  dialog.setAttribute('role', 'dialog')
-  dialog.setAttribute('aria-modal', 'true')
   const titleId = 'skein-markdown-view-title'
   dialog.setAttribute('aria-labelledby', titleId)
   const head = document.createElement('div')
@@ -212,33 +227,18 @@ const showMarkdownEditor = (
   save.textContent = '保存'
   foot.append(error, cancel, save)
   dialog.append(head, editor, foot)
-  backdrop.appendChild(dialog)
-  const cancelEdit = (): void => {
-    closeDialog()
-    onCancel()
-  }
-  const onKey = (event: KeyboardEvent): void => {
-    if (event.key !== 'Escape') return
-    cancelEdit()
-  }
-  function closeDialog(): void {
-    backdrop.remove()
-    document.removeEventListener('keydown', onKey)
-  }
-  cancel.addEventListener('click', cancelEdit)
-  backdrop.addEventListener('pointerdown', (event) => {
-    if (event.target === backdrop) cancelEdit()
-  })
+  overlay.element.append(dialog)
+  cancel.addEventListener('click', () => closeMarkdownView())
   save.addEventListener('click', () => {
     save.disabled = true
     error.textContent = ''
+    saved = true
     void onSave(textarea.value).catch((cause: unknown) => {
+      saved = false
       error.textContent = cause instanceof Error ? cause.message : String(cause)
       save.disabled = false
     })
   })
-  document.addEventListener('keydown', onKey)
-  document.body.appendChild(backdrop)
   textarea.focus()
 }
 
@@ -278,12 +278,14 @@ export class MarkdownViewServiceImpl extends Service implements MarkdownView {
       path,
       html,
       error,
+      this.ctx.screen,
       editable
         ? () => {
             showMarkdownEditor(
               title,
               path,
               source ?? '',
+              this.ctx.screen,
               async (next) => {
                 await this.storage.write(path, new TextEncoder().encode(next))
                 if (typeof window !== 'undefined') {
@@ -302,7 +304,7 @@ export class MarkdownViewServiceImpl extends Service implements MarkdownView {
 }
 
 export const name = 'markdown-view'
-export const inject = ['storage']
+export const inject = ['storage', 'screen']
 
 export function apply(ctx: Context): void {
   new MarkdownViewServiceImpl(ctx, ctx.storage)

@@ -1,4 +1,4 @@
-import type { NodeRecord, Storage } from '@skein/protocol'
+import type { NodeRecord, ScreenOverlay, Storage } from '@skein/protocol'
 import type { Context } from 'cordis'
 import { Service } from 'cordis'
 import type {} from '@skein/plugin-note'
@@ -163,7 +163,7 @@ const injectSearchStyle = (): void => {
 }
 
 export class NoteSearchServiceImpl extends Service implements NoteSearchService {
-  private overlay: HTMLElement | null = null
+  private overlay: ScreenOverlay | null = null
   private input: HTMLInputElement | null = null
   private resultsElement: HTMLElement | null = null
   private footerStatus: HTMLElement | null = null
@@ -173,9 +173,6 @@ export class NoteSearchServiceImpl extends Service implements NoteSearchService 
   private results: NoteSearchResult[] = []
   private active = 0
   private error = ''
-  private readonly onKey = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape') this.close()
-  }
 
   constructor(
     ctx: Context,
@@ -226,9 +223,15 @@ export class NoteSearchServiceImpl extends Service implements NoteSearchService 
       this.input?.select()
       return
     }
-    this.close()
-    const backdrop = document.createElement('div')
-    backdrop.className = 'skein-search-backdrop'
+    const overlay = this.ctx.screen.overlay({
+      label: '搜索笔记',
+      className: 'skein-search-backdrop',
+      closeOnBackdrop: true,
+      onClose: () => {
+        if (this.overlay === overlay) this.overlay = null
+      },
+    })
+    this.overlay = overlay
     const panel = document.createElement('section')
     panel.className = 'skein-search'
     panel.setAttribute('role', 'dialog')
@@ -295,9 +298,7 @@ export class NoteSearchServiceImpl extends Service implements NoteSearchService 
     footer.append(status, hint)
 
     panel.append(head, list, footer)
-    backdrop.appendChild(panel)
-    document.body.appendChild(backdrop)
-    this.overlay = backdrop
+    overlay.element.append(panel)
     this.input = input
     this.resultsElement = list
     this.footerStatus = status
@@ -308,10 +309,6 @@ export class NoteSearchServiceImpl extends Service implements NoteSearchService 
       this.schedule(input.value)
     })
     input.addEventListener('keydown', (event) => this.onInputKey(event))
-    backdrop.addEventListener('pointerdown', (event) => {
-      if (event.target === backdrop) this.close()
-    })
-    document.addEventListener('keydown', this.onKey)
     input.focus()
     void this.search('')
   }
@@ -322,8 +319,9 @@ export class NoteSearchServiceImpl extends Service implements NoteSearchService 
       this.timer = null
     }
     this.generation += 1
-    this.overlay?.remove()
+    const overlay = this.overlay
     this.overlay = null
+    overlay?.close()
     this.input = null
     this.resultsElement = null
     this.footerStatus = null
@@ -331,7 +329,6 @@ export class NoteSearchServiceImpl extends Service implements NoteSearchService 
     this.results = []
     this.active = 0
     this.error = ''
-    if (typeof document !== 'undefined') document.removeEventListener('keydown', this.onKey)
   }
 
   private schedule(raw: string): void {
@@ -473,7 +470,7 @@ export class NoteSearchServiceImpl extends Service implements NoteSearchService 
 }
 
 export const name = 'search-v2'
-export const inject = ['noteNodes', 'storage', 'commands']
+export const inject = ['noteNodes', 'storage', 'commands', 'screen']
 
 export function apply(ctx: Context): void {
   const service = new NoteSearchServiceImpl(ctx, ctx.storage)

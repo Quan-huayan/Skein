@@ -4,8 +4,12 @@ import { memoryFs, memoryStore } from '@skein/host/dev'
 import { bundle } from '@skein/bundle-v2'
 
 let app: BootedApp | null = null
+let host: HTMLElement | null = null
 
 afterEach(async () => {
+  app?.ctx.stage?.unmount()
+  host?.remove()
+  host = null
   await app?.dispose()
   app = null
 })
@@ -23,6 +27,11 @@ describe('v2 状态栏设置', () => {
     app = await boot({ host: { fs: memoryFs({}), store: memoryStore() }, bundle })
     await app.ctx.settings.set('plugin.status', true)
     await app.ctx.settings.set('plugin.todos', true)
+    host = document.createElement('div')
+    Object.defineProperty(host, 'clientWidth', { configurable: true, value: 1280 })
+    Object.defineProperty(host, 'clientHeight', { configurable: true, value: 800 })
+    document.body.append(host)
+    app.ctx.stage.mount(host)
     const bar = (): HTMLElement | null => document.querySelector('.v2-statusbar')
     await waitFor(() => bar() !== null)
     expect(bar()?.hidden).toBe(false)

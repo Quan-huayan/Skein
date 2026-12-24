@@ -1,5 +1,83 @@
 import { Service, type Context } from 'cordis'
-import type { Screen, ScreenOverlay, SettingItem, SettingSection, Settings } from '@skein/protocol'
+import type {
+  NodeData,
+  NodeId,
+  NodeRecord,
+  Screen,
+  ScreenOverlay,
+  SettingItem,
+  SettingSection,
+  Settings,
+} from '@skein/protocol'
+
+const PANEL_OWNER = 'settings'
+const PANEL_PROTOCOL = 'settings'
+const PANEL_KIND = 'settings-panel'
+const PANEL_ID = 'settings-panel'
+
+type PanelPlacement =
+  | { kind: 'fill' }
+  | { kind: 'anchor'; at: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' }
+  | { kind: 'box'; x: number; y: number; w: number; h: number }
+  | { kind: 'dock'; edge: 'top' | 'right' | 'bottom' | 'left'; size: number }
+
+interface PanelRole {
+  surface?: {
+    order?: number
+    placement?: PanelPlacement
+    capabilities?: {
+      move?: boolean
+      resize?: boolean
+      dock?: Array<'top' | 'right' | 'bottom' | 'left'>
+      minW?: number
+      minH?: number
+    }
+    dragHandle?: string
+    applies?(node: NodeRecord): boolean
+  }
+  a11y?(node: NodeRecord): { label: string; role?: string }
+  mount?(
+    node: NodeRecord,
+    context: { node: NodeRecord; role: string; element: HTMLElement },
+  ): { focus?(): void; destroy?(): void } | null
+}
+
+interface PanelProtocol {
+  id: string
+  label?: string
+  roles: Record<string, PanelRole>
+}
+
+interface SettingsStage {
+  readonly isMounted: boolean
+  setSurfaceHidden(nodeId: NodeId, hidden: boolean): void
+  refresh(): void
+}
+
+interface SettingsNodes {
+  get(id: NodeId): NodeRecord | null
+  list(owner: string): NodeRecord[]
+  spawn(owner: string, data: NodeData, options?: { id?: NodeId }): NodeRecord
+  update(id: NodeId, owner: string, data: NodeData): NodeRecord
+}
+
+interface SettingsProtocols {
+  registerOwner(owner: { id: string; resolve(node: NodeRecord): string | null }): () => void
+  registerProtocol(owner: string, protocol: PanelProtocol): () => void
+}
+
+interface SettingsSurfaceRuntime {
+  nodes: SettingsNodes
+  stage: SettingsStage
+}
+
+const readPanelOpen = (record: NodeRecord | null | undefined): boolean | null => {
+  if (!record || record.owner !== PANEL_OWNER) return null
+  if (record.data === null || typeof record.data !== 'object' || Array.isArray(record.data)) return null
+  const data = record.data as { kind?: unknown; open?: unknown }
+  if (data.kind !== PANEL_KIND) return null
+  return data.open === true
+}
 
 const VALUES_KEY = 'values'
 const STYLE_ID = 'skein-settings-style'
@@ -10,6 +88,7 @@ const CSS = `
   background: var(--skein-bg-secondary); color: var(--skein-text);
   border: 1px solid var(--skein-border-strong); border-radius: var(--skein-radius-l);
   box-shadow: var(--skein-shadow-3); font: var(--skein-ui-size)/1.5 var(--skein-font-ui); overflow: hidden; }
+.skein-stage-item .skein-settings { width: 100%; height: 100%; max-width: none; max-height: none; }
 .skein-settings:focus { outline: none; }
 .skein-settings-head { display: flex; align-items: center; justify-content: space-between;
   flex: none; padding: 14px 18px; border-bottom: 1px solid var(--skein-border); }
@@ -85,6 +164,10 @@ export class SettingsService extends Service implements Settings {
   private overlay: ScreenOverlay | null = null
   private backdrop: HTMLElement | null = null
   private panel: HTMLElement | null = null
+  private stage: SettingsStage | null = null
+  private nodes: SettingsNodes | null = null
+  private panelNodeId: NodeId | null = null
+  private openState = false
   private activeSectionId: string | null = null
 
   constructor(
@@ -148,11 +231,15 @@ export class SettingsService extends Service implements Settings {
   }
 
   get isOpen(): boolean {
-    return this.panel !== null
+    return this.openState
   }
 
   async open(): Promise<void> {
     await this.ensureLoaded()
+    if (this.stage?.isMounted && this.nodes) {
+      this.openSurface()
+      return
+    }
     if (this.panel) return
     injectStyle()
     const overlay = this.screen.overlay({
@@ -163,16 +250,39 @@ export class SettingsService extends Service implements Settings {
         if (this.overlay === overlay) this.overlay = null
         this.backdrop = null
         this.panel = null
+        this.openState = false
       },
     })
     this.overlay = overlay
     this.backdrop = overlay.element
     overlay.element.dataset.settings = ''
+    const panel = this.createPanel(true)
+    overlay.element.append(panel)
+    this.panel = panel
+    this.openState = true
+    this.syncPanel()
+    panel.focus()
+  }
+
+  close(): void {
+    const overlay = this.overlay
+    if (overlay) {
+      this.overlay = null
+      overlay.close()
+      this.backdrop = null
+      this.panel = null
+      this.openState = false
+      return
+    }
+    if (this.stage) this.closeSurface()
+  }
+
+  private createPanel(modal: boolean): HTMLElement {
     const panel = document.createElement('section')
     panel.className = 'skein-settings'
     panel.dataset.settingsPanel = ''
     panel.setAttribute('role', 'dialog')
-    panel.setAttribute('aria-modal', 'true')
+    if (modal) panel.setAttribute('aria-modal', 'true')
     panel.setAttribute('aria-label', '设置')
     panel.tabIndex = -1
     panel.addEventListener('keydown', (event) => {
@@ -181,13 +291,97 @@ export class SettingsService extends Service implements Settings {
       event.stopPropagation()
       this.close()
     })
-    overlay.element.append(panel)
-    this.panel = panel
-    this.syncPanel()
-    panel.focus()
+    return panel
   }
 
-  close(): void {
+  private findPanelNode(): NodeRecord | null {
+    const nodes = this.nodes
+    if (!nodes) return null
+    for (const record of nodes.list(PANEL_OWNER)) {
+      if (readPanelOpen(record) !== null) return record
+    }
+    return null
+  }
+
+  private ensurePanelNode(open: boolean): NodeRecord | null {
+    const nodes = this.nodes
+    if (!nodes) return null
+    let record = this.panelNodeId ? nodes.get(this.panelNodeId) : null
+    if (!record || readPanelOpen(record) === null) record = this.findPanelNode()
+    if (!record) {
+      const id = nodes.get(PANEL_ID) ? undefined : PANEL_ID
+      record = nodes.spawn(
+        PANEL_OWNER,
+        { kind: PANEL_KIND, open } as NodeData,
+        id ? { id } : undefined,
+      )
+    } else if (readPanelOpen(record) !== open) {
+      record = nodes.update(record.id, PANEL_OWNER, { kind: PANEL_KIND, open } as NodeData)
+    }
+    this.panelNodeId = record.id
+    return record
+  }
+
+  private openSurface(): void {
+    const record = this.ensurePanelNode(true)
+    if (!record) return
+    this.openState = true
+    this.stage?.setSurfaceHidden(record.id, false)
+    this.stage?.refresh()
+    this.syncPanel()
+    this.panel?.focus()
+  }
+
+  private closeSurface(): void {
+    const id = this.panelNodeId
+    this.openState = false
+    if (!id) return
+    this.stage?.setSurfaceHidden(id, true)
+    const nodes = this.nodes
+    const record = nodes?.get(id)
+    if (nodes && record && readPanelOpen(record) !== false) {
+      nodes.update(id, PANEL_OWNER, { kind: PANEL_KIND, open: false } as NodeData)
+    }
+  }
+
+  /** 舞台把设置面板挂进 surface 容器；DOM 归插件，几何 / 显隐 / 生命周期归舞台。 */
+  attachPanel(host: HTMLElement, node: NodeRecord): void {
+    injectStyle()
+    const open = readPanelOpen(node)
+    if (open !== null) {
+      this.panelNodeId = node.id
+      this.openState = open
+    }
+    if (this.panel && this.panel.parentElement !== host) this.panel.remove()
+    if (!this.panel) this.panel = this.createPanel(false)
+    if (this.panel.parentElement !== host) host.append(this.panel)
+    this.syncPanel()
+    this.stage?.setSurfaceHidden(node.id, open !== true)
+  }
+
+  detachPanel(host: HTMLElement): void {
+    if (this.panel?.parentElement !== host) return
+    this.panel.remove()
+    this.panel = null
+  }
+
+  focusPanel(): void {
+    this.panel?.focus()
+  }
+
+  setSurfaceRuntime(runtime: SettingsSurfaceRuntime | undefined): void {
+    this.stage = runtime?.stage ?? null
+    this.nodes = runtime?.nodes ?? null
+    if (!this.nodes) return
+    const existing = this.findPanelNode()
+    if (!existing) return
+    this.panelNodeId = existing.id
+    this.openState = readPanelOpen(existing) === true
+    this.stage?.setSurfaceHidden(existing.id, !this.openState)
+  }
+
+  /** 插件卸载：旧浮层关闭；surface 面板保留节点与打开状态，交给舞台显示占位。 */
+  dispose(): void {
     const overlay = this.overlay
     this.overlay = null
     overlay?.close()
@@ -380,11 +574,55 @@ export class SettingsService extends Service implements Settings {
   }
 }
 
+const settingsSurfaceRole = (service: SettingsService): PanelRole => ({
+  surface: {
+    order: 60,
+    placement: { kind: 'box', x: 240, y: 120, w: 860, h: 640 },
+    capabilities: {
+      move: true,
+      resize: true,
+      dock: ['top', 'right', 'bottom', 'left'],
+      minW: 360,
+      minH: 280,
+    },
+    dragHandle: '.skein-settings-head',
+    applies: (node) => readPanelOpen(node) !== null,
+  },
+  a11y: () => ({ label: '设置' }),
+  mount: (node, context) => {
+    service.attachPanel(context.element, node)
+    return {
+      focus: () => service.focusPanel(),
+      destroy: () => service.detachPanel(context.element),
+    }
+  },
+})
+
 export const name = 'settings'
 export const inject = ['meta', 'commands', 'screen']
 
 export function apply(ctx: Context): void {
   const service = new SettingsService(ctx, ctx.screen)
+  ctx.inject(['nodes', 'protocols', 'stage'], (sub) => {
+    const nodes = (sub as unknown as { nodes: SettingsNodes }).nodes
+    const protocols = (sub as unknown as { protocols: SettingsProtocols }).protocols
+    const stage = (sub as unknown as { stage: SettingsStage }).stage
+    service.setSurfaceRuntime({ nodes, stage })
+    sub.effect(() =>
+      protocols.registerOwner({
+        id: PANEL_OWNER,
+        resolve: (node) => (readPanelOpen(node) !== null ? PANEL_PROTOCOL : null),
+      }),
+    )
+    sub.effect(() =>
+      protocols.registerProtocol(PANEL_OWNER, {
+        id: PANEL_PROTOCOL,
+        label: '设置',
+        roles: { surface: settingsSurfaceRole(service) },
+      }),
+    )
+    sub.effect(() => () => service.setSurfaceRuntime(undefined))
+  })
   ctx.commands.register(
     { plugin: 'settings', name: 'open' },
     () => service.open(),
@@ -397,7 +635,7 @@ export function apply(ctx: Context): void {
     },
   )
   ctx.commands.register({ plugin: 'settings', name: 'close' }, () => service.close())
-  ctx.effect(() => () => service.close())
+  ctx.effect(() => () => service.dispose())
 }
 
 export default { name, inject, apply }

@@ -231,4 +231,162 @@ describe('舞台与表面 role', () => {
     expect(wrapper.dataset.fitWidth).toBe('true')
     expect(wrapper.style.width).toBe('max-content')
   })
+
+  it('工具栏声明 dock / resize；状态栏作为表面进入舞台', async () => {
+    await bootStage()
+    await waitFor(() => host!.querySelectorAll('.skein-stage-item').length === 2)
+    const toolbar = app!.ctx.nodes.list('toolbar')[0]!
+    const capabilities = app!.ctx.protocols.interpret(toolbar, 'surface')?.role.surface?.capabilities
+    expect(capabilities).toMatchObject({ move: true, resize: true, fitWidth: true })
+    expect(capabilities?.dock).toEqual(expect.arrayContaining(['top', 'right', 'bottom', 'left']))
+
+    await app!.ctx.settings.set('plugin.status', true)
+    await waitFor(() => app!.ctx.stage.items().some((item) => item.node === 'statusbar-main'))
+    expect(app!.ctx.stage.items().find((item) => item.node === 'statusbar-main')?.placement).toEqual({
+      kind: 'dock',
+      edge: 'bottom',
+      size: 30,
+    })
+    expect(host!.querySelector('.skein-stage .v2-statusbar')).not.toBeNull()
+
+    // 工具栏 surface 走舞台统一拖拽 / 停靠：停靠后出现内侧 resize handle 与收回按钮。
+    expect(app!.ctx.stage.setPlacement(toolbar.id, { kind: 'dock', edge: 'top', size: 60 })).toBe(true)
+    const wrapper = host!.querySelector<HTMLElement>(`.skein-stage-item[data-node-id="${toolbar.id}"]`)!
+    await waitFor(() => wrapper.dataset.dock === 'top')
+    expect(wrapper.querySelector('.skein-stage-handle[data-dir="dock"]')).not.toBeNull()
+    expect(wrapper.querySelector('.skein-stage-undock')).not.toBeNull()
+    expect(wrapper.querySelector('.topbar')).not.toBeNull()
+  })
+
+  it('fitWidth 表面横向缩放后固定为用户宽度并持久化', async () => {
+    await bootStage()
+    await waitFor(() => host!.querySelectorAll('.skein-stage-item').length === 2)
+    const toolbar = app!.ctx.nodes.list('toolbar')[0]!
+    app!.ctx.stage.setPlacement(toolbar.id, { kind: 'box', x: 100, y: 50, w: 300, h: 200 })
+    const wrapper = host!.querySelector<HTMLElement>(`.skein-stage-item[data-node-id="${toolbar.id}"]`)!
+    await waitFor(() => wrapper.dataset.fitWidth === 'true')
+
+    const originalRect = HTMLElement.prototype.getBoundingClientRect
+    const rect = (left: number, top: number, width: number, height: number): DOMRect =>
+      ({ x: left, y: top, left, top, right: left + width, bottom: top + height, width, height, toJSON: () => ({}) }) as DOMRect
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      if (this === wrapper) {
+        const left = Number.parseFloat(this.style.left) || 0
+        const top = Number.parseFloat(this.style.top) || 0
+        const width = this.style.width === 'max-content' ? 300 : Number.parseFloat(this.style.width) || 300
+        const height = Number.parseFloat(this.style.height) || 200
+        return rect(left, top, width, height)
+      }
+      if (this.classList.contains('skein-stage')) return rect(0, 0, 1280, 800)
+      return originalRect.call(this)
+    }
+    try {
+      const handle = wrapper.querySelector<HTMLElement>('.skein-stage-handle[data-dir="e"]')!
+      expect(handle).not.toBeNull()
+      handle.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 400, clientY: 100 }))
+      window.dispatchEvent(new MouseEvent('pointermove', { buttons: 1, clientX: 460, clientY: 100 }))
+      window.dispatchEvent(new MouseEvent('pointerup', { clientX: 460, clientY: 100 }))
+      await waitFor(() => wrapper.dataset.fitWidth !== 'true')
+      const item = app!.ctx.stage.items().find((candidate) => candidate.node === toolbar.id)!
+      expect(item.fitWidth).toBe(false)
+      expect(item.placement).toMatchObject({ kind: 'box', w: 360 })
+      expect(wrapper.style.width).toBe('360px')
+      await app!.ctx.nodes.flush()
+      const persisted = (
+        app!.ctx.nodes.get('stage-main')?.data as { items?: Array<{ node: string; fitWidth?: boolean }> }
+      ).items?.find((candidate) => candidate.node === toolbar.id)
+      expect(persisted?.fitWidth).toBe(false)
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = originalRect
+    }
+  })
+
+  it('从 anchor 直接停靠会保存 restore，收回时不是满屏高度', async () => {
+    await bootStage()
+    await waitFor(() => host!.querySelectorAll('.skein-stage-item').length === 2)
+    const toolbar = app!.ctx.nodes.list('toolbar')[0]!
+    const wrapper = host!.querySelector<HTMLElement>(`.skein-stage-item[data-node-id="${toolbar.id}"]`)!
+    const originalRect = HTMLElement.prototype.getBoundingClientRect
+    const rect = (left: number, top: number, width: number, height: number): DOMRect =>
+      ({ x: left, y: top, left, top, right: left + width, bottom: top + height, width, height, toJSON: () => ({}) }) as DOMRect
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      if (this === wrapper) {
+        if (this.style.left || this.style.width) {
+          return rect(
+            Number.parseFloat(this.style.left) || 0,
+            Number.parseFloat(this.style.top) || 0,
+            Number.parseFloat(this.style.width) || 300,
+            Number.parseFloat(this.style.height) || 42,
+          )
+        }
+        return rect(1000, 14, 300, 42)
+      }
+      if (this.classList.contains('skein-stage')) return rect(0, 0, 1280, 800)
+      return originalRect.call(this)
+    }
+    try {
+      const topbar = wrapper.querySelector<HTMLElement>('.topbar')!
+      topbar.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 1100, clientY: 30 }))
+      window.dispatchEvent(new MouseEvent('pointermove', { buttons: 1, clientX: 4, clientY: 30 }))
+      window.dispatchEvent(new MouseEvent('pointerup', { clientX: 4, clientY: 30 }))
+      await waitFor(() => wrapper.dataset.dock === 'left')
+      const docked = app!.ctx.stage.items().find((item) => item.node === toolbar.id)!
+      expect(docked.placement).toEqual({ kind: 'dock', edge: 'left', size: 300 })
+      expect(docked.restore).toEqual({ x: 1000, y: 14, w: 300, h: 42 })
+      wrapper.querySelector<HTMLButtonElement>('.skein-stage-undock')!.click()
+      expect(app!.ctx.stage.items().find((item) => item.node === toolbar.id)?.placement).toEqual({
+        kind: 'box',
+        x: 1000,
+        y: 14,
+        w: 300,
+        h: 42,
+      })
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = originalRect
+    }
+  })
+
+  it('多画布：只有激活的 canvas 作为舞台表面，切换后舞台重新挂载', async () => {
+    await bootStage()
+    await waitFor(() => host!.querySelectorAll('.skein-stage-item').length === 2)
+    const workbench = app!.ctx.workbench
+    const first = workbench.viewId
+    const second = workbench.createCanvas()
+    expect(app!.ctx.stage.items().some((item) => item.node === first)).toBe(true)
+    expect(app!.ctx.stage.items().some((item) => item.node === second)).toBe(false)
+    expect(workbench.setCanvas(second)).toBe(true)
+    await waitFor(() => app!.ctx.stage.items().some((item) => item.node === second))
+    expect(app!.ctx.stage.items().some((item) => item.node === first)).toBe(false)
+    expect(host!.querySelector('.skein-stage .skein-workbench')).not.toBeNull()
+    expect(workbench.setCanvas(first)).toBe(true)
+    await waitFor(() => app!.ctx.stage.items().some((item) => item.node === first))
+    expect(app!.ctx.stage.items().some((item) => item.node === second)).toBe(false)
+    expect(host!.querySelector('.skein-stage .skein-workbench')).not.toBeNull()
+  })
+
+  it('多舞台：每个 stage 节点保留自己的 items / placement，setStage 切换挂载', async () => {
+    await bootStage()
+    await waitFor(() => host!.querySelectorAll('.skein-stage-item').length === 2)
+    const stage = app!.ctx.stage
+    const first = stage.nodeId
+    const second = stage.createStage()
+    expect(stage.stages()).toEqual(expect.arrayContaining([first, second]))
+    const toolbar = app!.ctx.nodes.list('toolbar')[0]!
+    expect(stage.setStage(second)).toBe(true)
+    await waitFor(() => stage.items().some((item) => item.node === toolbar.id))
+    expect(stage.nodeId).toBe(second)
+    expect(app!.ctx.nodes.get(second)?.data).toMatchObject({ kind: 'stage', active: true })
+    expect(app!.ctx.nodes.get(first)?.data).toMatchObject({ kind: 'stage', active: false })
+    stage.setPlacement(toolbar.id, { kind: 'box', x: 10, y: 20, w: 300, h: 42 })
+    const secondPlacement = stage.items().find((item) => item.node === toolbar.id)?.placement
+    expect(secondPlacement).toMatchObject({ kind: 'box', x: 10, y: 20 })
+    expect(host!.querySelector('.skein-stage .skein-workbench')).not.toBeNull()
+
+    expect(stage.setStage(first)).toBe(true)
+    expect(stage.nodeId).toBe(first)
+    expect(stage.items().find((item) => item.node === toolbar.id)?.placement).not.toEqual(secondPlacement)
+    expect(host!.querySelector('.skein-stage .skein-workbench')).not.toBeNull()
+    expect(stage.setStage(second)).toBe(true)
+    expect(stage.items().find((item) => item.node === toolbar.id)?.placement).toEqual(secondPlacement)
+  })
 })

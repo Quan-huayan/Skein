@@ -4,17 +4,39 @@ import type { SkeinBundle } from '@skein/protocol'
 import { boot, type BootedApp } from '@skein/host'
 import { memoryFs, memoryStore } from '@skein/host/dev'
 import { bundle } from '@skein/bundle-default'
+import { bundle as bundleV2 } from '@skein/bundle-v2'
 
 let app: BootedApp | null = null
+let host: HTMLElement | null = null
 
-afterEach(async () => {
-  document.querySelector('.skein-settings-backdrop')?.remove()
+async function stopSurface(): Promise<void> {
+  app?.ctx.stage?.unmount()
+  host?.remove()
+  host = null
   await app?.dispose()
   app = null
+}
+
+afterEach(async () => {
+  await stopSurface()
+  document.querySelector('.skein-settings-backdrop')?.remove()
 })
 
 async function bootApp(store = memoryStore()): Promise<BootedApp> {
   app = await boot({ host: { fs: memoryFs({}), store }, bundle })
+  return app
+}
+
+async function bootSurface(
+  store = memoryStore(),
+  fs = memoryFs({}),
+): Promise<BootedApp> {
+  app = await boot({ host: { fs, store }, bundle: bundleV2 })
+  host = document.createElement('div')
+  Object.defineProperty(host, 'clientWidth', { configurable: true, value: 1280 })
+  Object.defineProperty(host, 'clientHeight', { configurable: true, value: 800 })
+  document.body.append(host)
+  app.ctx.stage.mount(host)
   return app
 }
 
@@ -162,5 +184,87 @@ describe('settings 插件', () => {
     expect(() => booted.ctx.settings.section({ id: 'dup', title: '二', items: [] })).toThrow('设置分区重复')
     dispose()
     expect(() => booted.ctx.settings.section({ id: 'dup', title: '三', items: [] })).not.toThrow()
+  })
+})
+
+describe('settings 面板节点化（v2）', () => {
+  it('打开设置创建 surface 节点而不是浮层；关闭只隐藏节点和 DOM', async () => {
+    const booted = await bootSurface()
+    booted.ctx.settings.section({
+      id: 'demo',
+      title: '演示',
+      items: [{ key: 'demo.on', label: '开关', kind: 'boolean', default: false }],
+    })
+    await booted.ctx.commands.run({ plugin: 'settings', name: 'open' })
+    await waitFor(() => document.querySelector('.skein-settings') !== null)
+    const node = booted.ctx.nodes.get('settings-panel')!
+    expect(node.owner).toBe('settings')
+    expect(node.data).toMatchObject({ kind: 'settings-panel', open: true })
+    const wrapper = document.querySelector<HTMLElement>('.skein-stage-item[data-node-id="settings-panel"]')!
+    expect(wrapper).not.toBeNull()
+    const panel = wrapper.querySelector<HTMLElement>('.skein-settings')!
+    expect(panel.querySelector('[data-section="demo"]')?.textContent).toContain('演示')
+    expect(document.querySelector('.skein-screen-overlay')).toBeNull()
+    expect(booted.ctx.stage.items().find((item) => item.node === 'settings-panel')?.placement).toMatchObject({
+      kind: 'box',
+    })
+    expect(booted.ctx.settings.isOpen).toBe(true)
+
+    booted.ctx.settings.close()
+    await waitFor(() => wrapper.hidden === true)
+    expect(booted.ctx.nodes.get('settings-panel')).not.toBeNull()
+    expect(wrapper.querySelector('.skein-settings')).toBe(panel)
+    expect(booted.ctx.settings.isOpen).toBe(false)
+
+    await booted.ctx.settings.open()
+    await waitFor(() => wrapper.hidden === false)
+    expect(document.querySelector('.skein-settings')).toBe(panel)
+    expect(booted.ctx.nodes.get('settings-panel')?.id).toBe(node.id)
+  })
+
+  it('面板几何与开关状态写入 nodes；重启后恢复，关闭状态保持隐藏', async () => {
+    const store = memoryStore()
+    const fs = memoryFs({})
+    const first = await bootSurface(store, fs)
+    await first.ctx.settings.open()
+    await waitFor(() => document.querySelector('.skein-settings') !== null)
+    expect(
+      first.ctx.stage.setPlacement('settings-panel', { kind: 'box', x: 100, y: 80, w: 500, h: 420 }),
+    ).toBe(true)
+    await first.ctx.nodes.flush()
+    await stopSurface()
+
+    const second = await bootSurface(store, fs)
+    await waitFor(() => document.querySelector('.skein-settings') !== null)
+    expect(second.ctx.stage.items().find((item) => item.node === 'settings-panel')?.placement).toEqual({
+      kind: 'box',
+      x: 100,
+      y: 80,
+      w: 500,
+      h: 420,
+    })
+    const wrapper = document.querySelector<HTMLElement>('.skein-stage-item[data-node-id="settings-panel"]')!
+    expect(wrapper.hidden).toBe(false)
+    expect(second.ctx.settings.isOpen).toBe(true)
+
+    second.ctx.settings.close()
+    await second.ctx.nodes.flush()
+    await stopSurface()
+
+    const third = await bootSurface(store, fs)
+    await waitFor(() => document.querySelector('.skein-settings') !== null)
+    const hidden = document.querySelector<HTMLElement>('.skein-stage-item[data-node-id="settings-panel"]')!
+    expect(hidden.hidden).toBe(true)
+    expect(third.ctx.nodes.get('settings-panel')?.data).toMatchObject({ open: false })
+    expect(third.ctx.settings.isOpen).toBe(false)
+    expect(third.ctx.stage.items().find((item) => item.node === 'settings-panel')?.placement).toMatchObject({
+      kind: 'box',
+      x: 100,
+      y: 80,
+      w: 500,
+      h: 420,
+    })
+    await third.ctx.settings.open()
+    await waitFor(() => hidden.hidden === false)
   })
 })

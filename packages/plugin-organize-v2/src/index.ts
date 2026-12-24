@@ -1,6 +1,7 @@
 import type { Context } from 'cordis'
-import type { NodeId, ScreenOverlay } from '@skein/protocol'
-import type { Workbench, WorkbenchView } from '@skein/plugin-workbench'
+import type { NodeData, NodeId, NodeRecord, ScreenOverlay } from '@skein/protocol'
+import type { Workbench, WorkbenchStowAction, WorkbenchStowProvider, WorkbenchView } from '@skein/plugin-workbench'
+import type {} from '@skein/plugin-protocols'
 
 const STYLE_ID = 'skein-organize-v2-style'
 const CSS = `
@@ -55,6 +56,88 @@ const asRecord = (value: unknown): Record<string, unknown> =>
 const asString = (value: unknown): string | undefined =>
   typeof value === 'string' && value ? value : undefined
 
+const STOW_OWNER = 'organize'
+const STOW_KIND = 'stow'
+const STOW_ID = 'organize-stow'
+
+const readStow = (record: NodeRecord | null | undefined): NodeId[] | null => {
+  if (!record || record.owner !== STOW_OWNER) return null
+  if (record.data === null || typeof record.data !== 'object' || Array.isArray(record.data)) return null
+  const data = record.data as { kind?: unknown; items?: unknown }
+  if (data.kind !== STOW_KIND) return null
+  return Array.isArray(data.items)
+    ? data.items.filter((id): id is NodeId => typeof id === 'string' && id.length > 0)
+    : []
+}
+
+/** 收纳状态属于 organize：节点引用存在 organize 自己的 stow 节点里。 */
+class OrganizeStow {
+  private nodeId: NodeId
+  private ids: NodeId[]
+
+  constructor(private readonly ctx: Context, private readonly workbench: Workbench) {
+    const existing = this.ctx.nodes.list(STOW_OWNER).find((record) => readStow(record) !== null)
+    const record =
+      existing ??
+      this.ctx.nodes.spawn(
+        STOW_OWNER,
+        { kind: STOW_KIND, items: [] } as NodeData,
+        this.ctx.nodes.get(STOW_ID) ? undefined : { id: STOW_ID },
+      )
+    this.nodeId = record.id
+    this.ids = readStow(record) ?? []
+  }
+
+  stowed(): NodeId[] {
+    return [...this.ids]
+  }
+
+  private write(ids: NodeId[]): void {
+    this.ids = ids
+    this.ctx.nodes.update(this.nodeId, STOW_OWNER, { kind: STOW_KIND, items: ids } as NodeData)
+    this.workbench.refresh()
+  }
+
+  stow(nodeId: NodeId): boolean {
+    if (!this.workbench.items().some((item) => item.node === nodeId)) return false
+    if (this.ids.includes(nodeId)) return true
+    this.write([...this.ids, nodeId])
+    return true
+  }
+
+  unstow(nodeId: NodeId): boolean {
+    if (!this.ids.includes(nodeId)) return false
+    this.write(this.ids.filter((id) => id !== nodeId))
+    return true
+  }
+
+  unstowAll(): number {
+    const count = this.ids.length
+    if (count === 0) return 0
+    this.write([])
+    return count
+  }
+
+  action(nodeId: NodeId): WorkbenchStowAction {
+    const stowed = this.ids.includes(nodeId)
+    return {
+      label: stowed ? '取出' : '收纳',
+      title: stowed ? '从收纳槽取回画布' : '收进左上角收纳槽',
+      run: () => {
+        if (stowed) this.unstow(nodeId)
+        else this.stow(nodeId)
+      },
+    }
+  }
+
+  readonly provider: WorkbenchStowProvider = {
+    stowed: () => this.stowed(),
+    action: (nodeId) => this.action(nodeId),
+    drop: (nodeId) => this.stow(nodeId),
+    release: (nodeId) => this.unstow(nodeId),
+  }
+}
+
 class OrganizerPanel {
   private overlay: ScreenOverlay | null = null
   private panel: HTMLElement | null = null
@@ -69,6 +152,7 @@ class OrganizerPanel {
   constructor(
     private readonly ctx: Context,
     private readonly workbench: Workbench,
+    private readonly stow: OrganizeStow,
   ) {}
 
   open(): void {
@@ -177,19 +261,19 @@ class OrganizerPanel {
     unstow.type = 'button'
     unstow.className = 'skein-organize-action'
     const unstowCopy = document.createElement('span')
-    unstowCopy.textContent = '取出停靠栏全部'
+    unstowCopy.textContent = '取出收纳槽全部'
     const unstowMeta = document.createElement('small')
     this.unstowButton = unstow
     this.unstowMeta = unstowMeta
     unstow.append(unstowCopy, unstowMeta)
     unstow.addEventListener('click', () => {
-      const count = this.workbench.unstowAll()
+      const count = this.stow.unstowAll()
       if (count > 0) this.ctx.screen.toast(`已取出 ${count} 个节点`)
       this.refresh()
     })
     const hint = document.createElement('p')
     hint.className = 'skein-organize-hint'
-    hint.textContent = '画布上可把卡片拖进左上角停靠栏；列表里可逐行停靠 / 取出。整理只改位置，不改内容。'
+    hint.textContent = '列表里可逐行收纳 / 取出；整理只改位置，不改内容。'
     panel.append(head, viewLabel, segment, viewDesc, arrangeLabel, arrange, undo, unstow, hint)
     overlay.element.append(panel)
     this.refresh()
@@ -219,8 +303,8 @@ class OrganizerPanel {
           : '单列扫读；位置和形态保持不动，可逐行停靠。'
     }
     const items = this.workbench.items()
-    const visible = items.filter((item) => !item.hidden).length
-    const stowed = items.length - visible
+    const stowed = this.workbench.stowed().length
+    const visible = items.length - stowed
     if (this.arrangeMeta) this.arrangeMeta.textContent = visible > 0 ? `${visible} 个节点` : '暂无可整理节点'
     if (this.arrangeButton) this.arrangeButton.disabled = visible === 0
     if (this.undoButton) this.undoButton.hidden = !this.workbench.canUndoArrange()
@@ -230,11 +314,16 @@ class OrganizerPanel {
 }
 
 export const name = 'organize-v2'
-export const inject = ['commands', 'screen', 'workbench']
+export const inject = ['commands', 'screen', 'workbench', 'nodes']
 
 export function apply(ctx: Context): void {
   injectStyle()
-  const organizer = new OrganizerPanel(ctx, ctx.workbench)
+  const stow = new OrganizeStow(ctx, ctx.workbench)
+  const organizer = new OrganizerPanel(ctx, ctx.workbench, stow)
+  ctx.effect(() => {
+    ctx.workbench.setStowProvider(stow.provider)
+    return () => ctx.workbench.setStowProvider(undefined)
+  })
   ctx.effect(() => () => organizer.close())
   ctx.effect(() =>
     ctx.commands.register({ plugin: 'organize', name: 'open' }, () => organizer.open(), {
@@ -242,7 +331,7 @@ export function apply(ctx: Context): void {
       icon: '▦',
       placement: 'topbar',
       order: 12,
-      description: '切换画布 / 列表，整理画布与停靠',
+      description: '切换画布 / 列表，整理画布与收纳槽',
     }),
   )
   ctx.effect(() =>
@@ -266,14 +355,14 @@ export function apply(ctx: Context): void {
     ctx.commands.register({ plugin: 'organize', name: 'stow' }, (args) => {
       const id = asString(asRecord(args).id)
       if (!id) throw new Error('organize.stow 需要 { id }')
-      if (!ctx.workbench.setStowed(id, true)) throw new Error(`节点不在画布上：${id}`)
+      if (!stow.stow(id)) throw new Error(`节点不在画布上：${id}`)
     }),
   )
   ctx.effect(() =>
     ctx.commands.register({ plugin: 'organize', name: 'unstow' }, (args) => {
       const id = asString(asRecord(args).id)
       if (!id) throw new Error('organize.unstow 需要 { id }')
-      if (!ctx.workbench.setStowed(id, false)) throw new Error(`节点不在画布上：${id}`)
+      if (!stow.unstow(id)) throw new Error(`节点不在画布上：${id}`)
     }),
   )
 }

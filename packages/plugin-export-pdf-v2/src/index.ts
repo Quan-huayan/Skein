@@ -1,7 +1,52 @@
 import type { Context } from 'cordis'
-import type { Screen, ScreenOverlay, Settings, Storage } from '@skein/protocol'
+import type { NodeData, NodeId, NodeRecord, Screen, ScreenOverlay, Settings, Storage } from '@skein/protocol'
 import { noteData, titleOfPath } from '@skein/plugin-note'
 import { hydrateMarkdown, renderMarkdown } from '@skein/plugin-text/markdown'
+
+const PANEL_OWNER = 'export-pdf'
+const PANEL_PROTOCOL = 'export-panel'
+const PANEL_KIND = 'export-panel'
+const PANEL_ID = 'export-panel'
+
+interface PanelNodes {
+  get(id: NodeId): NodeRecord | null
+  list(owner: string): NodeRecord[]
+  spawn(owner: string, data: NodeData, options?: { id?: NodeId }): NodeRecord
+  update(id: NodeId, owner: string, data: NodeData): NodeRecord
+}
+
+interface PanelStage {
+  readonly isMounted: boolean
+  setSurfaceHidden(nodeId: NodeId, hidden: boolean): void
+  refresh(): void
+}
+
+interface PanelProtocols {
+  registerOwner(owner: { id: string; resolve(node: NodeRecord): string | null }): () => void
+  registerProtocol(owner: string, protocol: unknown): () => void
+}
+
+interface PanelRuntime {
+  nodes: PanelNodes
+  stage: PanelStage
+}
+
+const readPanelOpen = (record: NodeRecord | null | undefined): boolean | null => {
+  if (!record || record.owner !== PANEL_OWNER) return null
+  if (record.data === null || typeof record.data !== 'object' || Array.isArray(record.data)) return null
+  const data = record.data as { kind?: unknown; open?: unknown }
+  if (data.kind !== PANEL_KIND) return null
+  return data.open === true
+}
+
+const readPanelNoteId = (record: NodeRecord | null | undefined): string | null => {
+  if (readPanelOpen(record) === null) return null
+  const data = record!.data as { noteId?: unknown }
+  return typeof data.noteId === 'string' && data.noteId ? data.noteId : null
+}
+
+const panelData = (open: boolean, noteId?: string | null): NodeData =>
+  ({ kind: PANEL_KIND, open, ...(noteId ? { noteId } : {}) }) as NodeData
 
 const STYLE_ID = 'skein-export-pdf-style'
 const UI_CSS = `
@@ -10,6 +55,7 @@ const UI_CSS = `
   overflow: hidden; color: var(--skein-text); background: var(--skein-bg-secondary);
   border: 1px solid var(--skein-border-strong); border-radius: var(--skein-radius-l);
   box-shadow: var(--skein-shadow-3); font: var(--skein-ui-size)/1.45 var(--skein-font-ui); }
+.skein-stage-item .skein-export-panel { width: 100%; height: 100%; max-width: none; max-height: none; }
 .skein-export-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
   padding: 13px 16px; border-bottom: 1px solid var(--skein-border); }
 .skein-export-head h2 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
@@ -219,6 +265,14 @@ interface ActiveEditor {
 
 class PrintExport {
   private overlay: ScreenOverlay | null = null
+  private panel: HTMLElement | null = null
+  private surfaceHost: HTMLElement | null = null
+  private stage: PanelStage | null = null
+  private nodes: PanelNodes | null = null
+  private panelNodeId: NodeId | null = null
+  private openState = false
+  private opening = false
+  private renderToken = 0
   private paper: Paper = 'A4'
   private source = ''
   private noteId: string | null = null
@@ -247,7 +301,145 @@ class PrintExport {
   }
 
   close(): void {
-    this.overlay?.close()
+    const overlay = this.overlay
+    if (overlay) {
+      overlay.close()
+      return
+    }
+    if (!this.stage) return
+    const id = this.panelNodeId
+    this.openState = false
+    if (!id) return
+    this.stage.setSurfaceHidden(id, true)
+    const nodes = this.nodes
+    const record = nodes?.get(id)
+    if (nodes && record && readPanelOpen(record) !== false) {
+      nodes.update(id, PANEL_OWNER, panelData(false, readPanelNoteId(record)))
+    }
+  }
+
+  private usesSurface(): boolean {
+    return this.stage?.isMounted === true && this.nodes !== null
+  }
+
+  private findPanelNode(): NodeRecord | null {
+    const nodes = this.nodes
+    if (!nodes) return null
+    for (const record of nodes.list(PANEL_OWNER)) {
+      if (readPanelOpen(record) !== null) return record
+    }
+    return null
+  }
+
+  private ensurePanelNode(open: boolean, noteId?: string | null): NodeRecord | null {
+    const nodes = this.nodes
+    if (!nodes) return null
+    let record = this.panelNodeId ? nodes.get(this.panelNodeId) : null
+    if (!record || readPanelOpen(record) === null) record = this.findPanelNode()
+    const wantedNote = noteId ?? readPanelNoteId(record)
+    if (!record) {
+      const id = nodes.get(PANEL_ID) ? undefined : PANEL_ID
+      record = nodes.spawn(PANEL_OWNER, panelData(open, wantedNote), id ? { id } : undefined)
+    } else if (readPanelOpen(record) !== open || wantedNote !== readPanelNoteId(record)) {
+      record = nodes.update(record.id, PANEL_OWNER, panelData(open, wantedNote))
+    }
+    this.panelNodeId = record.id
+    return record
+  }
+
+  private async loadPaper(): Promise<Paper> {
+    const stored = await this.settings.get<string>(PAPER_KEY).catch(() => undefined)
+    return stored === 'Letter' ? 'Letter' : 'A4'
+  }
+
+  private ensurePanelElement(noteTitle: string): HTMLElement {
+    injectStyle()
+    if (!this.panel) {
+      this.panel = document.createElement('section')
+      this.panel.className = 'skein-export-panel'
+      this.panel.setAttribute('role', 'dialog')
+    }
+    this.panel.setAttribute('aria-label', `导出 PDF：${noteTitle}`)
+    return this.panel
+  }
+
+  private fillPanel(noteTitle: string, path: string): void {
+    const panel = this.ensurePanelElement(noteTitle)
+    panel.replaceChildren()
+    const head = document.createElement('header')
+    head.className = 'skein-export-head'
+    const heading = document.createElement('div')
+    const title = document.createElement('h2')
+    title.textContent = `导出 PDF · ${noteTitle}`
+    const sub = document.createElement('p')
+    sub.className = 'skein-export-sub'
+    sub.textContent = `${this.paper} · ${path} · 通过系统打印对话框保存为 PDF`
+    heading.append(title, sub)
+    const actions = document.createElement('div')
+    actions.className = 'skein-export-actions'
+    const print = document.createElement('button')
+    print.type = 'button'
+    print.className = 'is-primary'
+    print.textContent = '打印 / 保存为 PDF'
+    print.disabled = true
+    this.printButton = print
+    print.addEventListener('click', () => {
+      if (!this.printing) void this.print()
+    })
+    const close = document.createElement('button')
+    close.type = 'button'
+    close.textContent = '关闭'
+    close.addEventListener('click', () => this.close())
+    actions.append(print, close)
+    head.append(heading, actions)
+    const scroll = document.createElement('div')
+    scroll.className = 'skein-export-scroll'
+    const preview = document.createElement('article')
+    preview.className = 'skein-export-preview'
+    this.preview = preview
+    scroll.append(preview)
+    panel.append(head, scroll)
+  }
+
+  private async renderPreview(
+    preview: HTMLElement,
+    source: string,
+    button: HTMLButtonElement | null,
+    token: number,
+  ): Promise<void> {
+    try {
+      preview.innerHTML = renderMarkdown(source)
+      await this.hydratePreview(preview)
+      if (token === this.renderToken && button) button.disabled = false
+    } catch (error) {
+      if (token === this.renderToken) {
+        this.screen.toast(error instanceof Error ? error.message : '渲染 PDF 预览失败')
+      }
+    }
+  }
+
+  private applyNote(
+    noteId: string,
+    noteTitle: string,
+    path: string,
+    source: string,
+    paper: Paper,
+    target: 'surface' | 'overlay',
+  ): void {
+    this.source = source
+    this.noteId = noteId
+    this.title = noteTitle
+    this.path = path
+    this.paper = paper
+    const panel = this.ensurePanelElement(noteTitle)
+    if (target === 'surface') {
+      if (this.surfaceHost && panel.parentElement !== this.surfaceHost) this.surfaceHost.replaceChildren(panel)
+    } else if (this.overlay && panel.parentElement !== this.overlay.element) {
+      this.overlay.element.append(panel)
+    }
+    this.fillPanel(noteTitle, path)
+    const token = ++this.renderToken
+    if (this.preview) void this.renderPreview(this.preview, source, this.printButton, token)
   }
 
   async open(noteId?: string): Promise<void> {
@@ -269,14 +461,26 @@ class PrintExport {
     }
     const content = await this.ctx.noteNodes.cardContent(id).catch(() => null)
     const noteTitle = content?.title || titleOfPath(data.path)
+    const paper = await this.loadPaper()
+    if (this.usesSurface()) {
+      const record = this.ensurePanelNode(true, id)
+      if (!record) return
+      this.openState = true
+      this.stage?.setSurfaceHidden(record.id, false)
+      this.opening = true
+      this.stage?.refresh()
+      this.opening = false
+      this.applyNote(id, noteTitle, data.path, file.source, paper, 'surface')
+      this.printButton?.focus()
+      return
+    }
     if (this.overlay) this.overlay.close()
     injectStyle()
     this.source = file.source
     this.noteId = id
     this.title = noteTitle
     this.path = data.path
-    const storedPaper = await this.settings.get<string>(PAPER_KEY).catch(() => undefined)
-    this.paper = storedPaper === 'Letter' ? 'Letter' : 'A4'
+    this.paper = paper
 
     const overlay = this.screen.overlay({
       label: '导出 PDF',
@@ -287,57 +491,69 @@ class PrintExport {
           this.overlay = null
           this.preview = null
           this.printButton = null
+          this.panel = null
         }
       },
     })
     this.overlay = overlay
-    const panel = document.createElement('section')
-    panel.className = 'skein-export-panel'
-    panel.setAttribute('role', 'dialog')
-    panel.setAttribute('aria-label', `导出 PDF：${noteTitle}`)
-    const head = document.createElement('header')
-    head.className = 'skein-export-head'
-    const heading = document.createElement('div')
-    const title = document.createElement('h2')
-    title.textContent = `导出 PDF · ${noteTitle}`
-    const sub = document.createElement('p')
-    sub.className = 'skein-export-sub'
-    sub.textContent = `${this.paper} · ${data.path} · 通过系统打印对话框保存为 PDF`
-    heading.append(title, sub)
-    const actions = document.createElement('div')
-    actions.className = 'skein-export-actions'
-    const print = document.createElement('button')
-    print.type = 'button'
-    print.className = 'is-primary'
-    print.textContent = '打印 / 保存为 PDF'
-    print.disabled = true
-    this.printButton = print
-    print.addEventListener('click', () => {
-      if (!this.printing) void this.print()
-    })
-    const close = document.createElement('button')
-    close.type = 'button'
-    close.textContent = '关闭'
-    close.addEventListener('click', () => overlay.close())
-    actions.append(print, close)
-    head.append(heading, actions)
-    const scroll = document.createElement('div')
-    scroll.className = 'skein-export-scroll'
-    const preview = document.createElement('article')
-    preview.className = 'skein-export-preview'
-    this.preview = preview
-    scroll.append(preview)
-    panel.append(head, scroll)
-    overlay.element.append(panel)
+    this.applyNote(id, noteTitle, data.path, file.source, paper, 'overlay')
+  }
 
-    // 先渲染到预览区，再等 hydration（代码高亮 / 数学 / 引用）完成。
-    try {
-      preview.innerHTML = renderMarkdown(file.source)
-      await this.hydratePreview(preview)
-      print.disabled = false
-    } catch (error) {
-      this.screen.toast(error instanceof Error ? error.message : '渲染 PDF 预览失败')
-    }
+  private async restoreFromNode(node: NodeRecord): Promise<void> {
+    const id = readPanelNoteId(node)
+    if (!id) return
+    const record = this.ctx.noteNodes.get(id)
+    const data = record ? noteData(record) : null
+    if (!record || !data) return
+    const file = await this.ctx.noteNodes.read(id)
+    if (!file) return
+    const content = await this.ctx.noteNodes.cardContent(id).catch(() => null)
+    const noteTitle = content?.title || titleOfPath(data.path)
+    const paper = await this.loadPaper()
+    if (!this.surfaceHost) return
+    this.applyNote(id, noteTitle, data.path, file.source, paper, 'surface')
+  }
+
+  /** 舞台把导出预览挂进 surface 容器；节点关闭时仍可按节点里的 noteId 恢复内容。 */
+  attachPanel(host: HTMLElement, node: NodeRecord): void {
+    injectStyle()
+    this.surfaceHost = host
+    this.panelNodeId = node.id
+    this.openState = readPanelOpen(node) === true
+    const panel = this.ensurePanelElement(this.title || '')
+    if (panel.parentElement !== host) host.replaceChildren(panel)
+    this.stage?.setSurfaceHidden(node.id, !this.openState)
+    if (!this.opening) void this.restoreFromNode(node)
+  }
+
+  detachPanel(host: HTMLElement): void {
+    if (this.panel?.parentElement !== host) return
+    this.panel.remove()
+    this.panel = null
+    this.surfaceHost = null
+    this.preview = null
+    this.printButton = null
+  }
+
+  focusPanel(): void {
+    this.printButton?.focus()
+  }
+
+  setSurfaceRuntime(runtime: PanelRuntime | undefined): void {
+    this.stage = runtime?.stage ?? null
+    this.nodes = runtime?.nodes ?? null
+    if (!this.nodes) return
+    const existing = this.findPanelNode()
+    if (!existing) return
+    this.panelNodeId = existing.id
+    this.openState = readPanelOpen(existing) === true
+    this.stage?.setSurfaceHidden(existing.id, !this.openState)
+  }
+
+  teardown(): void {
+    this.renderToken += 1
+    const overlay = this.overlay
+    if (overlay) overlay.close()
   }
 
   private async hydratePreview(root: HTMLElement): Promise<void> {
@@ -352,7 +568,8 @@ class PrintExport {
   }
 
   private async print(): Promise<void> {
-    if (!this.preview || !this.overlay) return
+    const root = this.overlay?.element ?? this.surfaceHost ?? this.panel
+    if (!this.preview || !root) return
     this.printing = true
     if (this.printButton) this.printButton.disabled = true
     try {
@@ -373,7 +590,7 @@ class PrintExport {
           { once: true },
         )
         frame.srcdoc = doc
-        this.overlay?.element.append(frame)
+        root.append(frame)
       })
       const win = frame.contentWindow
       if (!win || typeof win.print !== 'function') {
@@ -386,7 +603,7 @@ class PrintExport {
       this.screen.toast('已打开系统打印对话框，请选择“另存为 PDF”')
     } catch (error) {
       this.screen.toast(error instanceof Error ? error.message : '导出 PDF 失败')
-      this.overlay?.element.querySelectorAll('iframe[aria-hidden="true"]').forEach((frame) => frame.remove())
+      root.querySelectorAll('iframe[aria-hidden="true"]').forEach((frame) => frame.remove())
     } finally {
       this.printing = false
       if (this.printButton) this.printButton.disabled = false
@@ -394,11 +611,55 @@ class PrintExport {
   }
 }
 
+const exportSurfaceRole = (printer: PrintExport) => ({
+  surface: {
+    order: 72,
+    placement: { kind: 'box', x: 260, y: 64, w: 920, h: 760 },
+    capabilities: {
+      move: true,
+      resize: true,
+      dock: ['top', 'right', 'bottom', 'left'],
+      minW: 360,
+      minH: 320,
+    },
+    dragHandle: '.skein-export-head',
+    applies: (node: NodeRecord) => readPanelOpen(node) !== null,
+  },
+  a11y: () => ({ label: '导出 PDF' }),
+  mount: (node: NodeRecord, context: { element: HTMLElement }) => {
+    printer.attachPanel(context.element, node)
+    return {
+      focus: () => printer.focusPanel(),
+      destroy: () => printer.detachPanel(context.element),
+    }
+  },
+})
+
 export const name = 'export-pdf-v2'
 export const inject = ['noteNodes', 'storage', 'screen', 'commands', 'settings']
 
 export function apply(ctx: Context): void {
   const printer = new PrintExport(ctx, ctx.storage, ctx.screen, ctx.settings)
+  ctx.inject(['nodes', 'protocols', 'stage'], (sub) => {
+    const nodes = (sub as unknown as { nodes: PanelNodes }).nodes
+    const protocols = (sub as unknown as { protocols: PanelProtocols }).protocols
+    const stage = (sub as unknown as { stage: PanelStage }).stage
+    printer.setSurfaceRuntime({ nodes, stage })
+    sub.effect(() =>
+      protocols.registerOwner({
+        id: PANEL_OWNER,
+        resolve: (node) => (readPanelOpen(node) !== null ? PANEL_PROTOCOL : null),
+      }),
+    )
+    sub.effect(() =>
+      protocols.registerProtocol(PANEL_OWNER, {
+        id: PANEL_PROTOCOL,
+        label: '导出 PDF',
+        roles: { surface: exportSurfaceRole(printer) },
+      }),
+    )
+    sub.effect(() => () => printer.setSurfaceRuntime(undefined))
+  })
   ctx.inject(['editor'], (sub) => {
     const editor = (sub as unknown as { editor?: ActiveEditor }).editor
     printer.setEditor(editor)
@@ -441,7 +702,7 @@ export function apply(ctx: Context): void {
     }),
   )
   ctx.effect(() => () => {
-    printer.close()
+    printer.teardown()
     // 浮层由 screen 管理；这里只避免在销毁时留下打印 iframe。
     if (typeof document === 'undefined') return
     document.querySelectorAll<HTMLIFrameElement>('iframe[aria-hidden="true"][srcdoc]').forEach((frame) => {

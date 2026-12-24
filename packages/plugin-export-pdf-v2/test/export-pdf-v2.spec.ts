@@ -10,9 +10,11 @@ import screen from '@skein/plugin-screen-v2'
 import settings from '@skein/plugin-settings'
 import markdownView from '@skein/plugin-markdown-view'
 import note from '@skein/plugin-note'
+import { bundle as bundleV2 } from '@skein/bundle-v2'
 import exportPdf, { buildPrintableHtml } from '../src/index.js'
 
 let app: BootedApp | null = null
+let host: HTMLElement | null = null
 
 const bundle: SkeinBundle = {
   name: 'export-pdf-v2-test',
@@ -38,6 +40,9 @@ async function waitFor(check: () => boolean, timeoutMs = 2000): Promise<void> {
 }
 
 afterEach(async () => {
+  app?.ctx.stage?.unmount()
+  host?.remove()
+  host = null
   document.querySelectorAll('.skein-screen').forEach((element) => element.remove())
   await app?.dispose()
   app = null
@@ -75,5 +80,60 @@ describe('v2 导出 PDF', () => {
     expect(html).toContain('<title>标题</title>')
     expect(html).toContain('<h1>标题</h1>')
     expect(html).toContain('skein-export-print')
+  })
+
+  it('v2 预览面板是 stage surface：关闭保留节点 / DOM，换笔记与热插拔后恢复内容', async () => {
+    app = await boot({ host: { fs: memoryFs({}), store: memoryStore() }, bundle: bundleV2 })
+    await app.ctx.settings.set('plugin.export-pdf-v2', true)
+    await waitFor(() =>
+      app!.ctx.commands.contributions('topbar').some((entry) => entry.ref.plugin === 'export-pdf'),
+    )
+    const first = await app.ctx.noteNodes.create({
+      title: '导出第一篇',
+      source: '# 导出第一篇\n\n第一篇正文\n',
+    })
+    const second = await app.ctx.noteNodes.create({
+      title: '导出第二篇',
+      source: '# 导出第二篇\n\n第二篇正文\n',
+    })
+    host = document.createElement('div')
+    Object.defineProperty(host, 'clientWidth', { configurable: true, value: 1280 })
+    Object.defineProperty(host, 'clientHeight', { configurable: true, value: 800 })
+    document.body.append(host)
+    app.ctx.stage.mount(host)
+
+    await app.ctx.commands.run({ plugin: 'export-pdf', name: 'pdf', args: { id: first.id } })
+    await waitFor(() => document.querySelector('.skein-export-panel') !== null)
+    expect(document.querySelector('.skein-screen-overlay')).toBeNull()
+    expect(app.ctx.nodes.get('export-panel')?.data).toMatchObject({
+      kind: 'export-panel',
+      open: true,
+      noteId: first.id,
+    })
+    const wrapper = document.querySelector<HTMLElement>('.skein-stage-item[data-node-id="export-panel"]')!
+    const panel = wrapper.querySelector<HTMLElement>('.skein-export-panel')!
+    await waitFor(() => document.querySelector('.skein-export-preview')?.textContent?.includes('导出第一篇') === true)
+
+    wrapper.querySelector<HTMLButtonElement>('.skein-export-actions button:not(.is-primary)')!.click()
+    await waitFor(() => wrapper.hidden === true)
+    expect(app.ctx.nodes.get('export-panel')).not.toBeNull()
+    expect(wrapper.querySelector('.skein-export-panel')).toBe(panel)
+
+    await app.ctx.commands.run({ plugin: 'export-pdf', name: 'pdf', args: { id: second.id } })
+    await waitFor(() => document.querySelector('.skein-export-preview')?.textContent?.includes('导出第二篇') === true)
+    expect(wrapper.querySelector('.skein-export-panel')).toBe(panel)
+    expect(app.ctx.nodes.get('export-panel')?.data).toMatchObject({ open: true, noteId: second.id })
+
+    await app.ctx.settings.set('plugin.export-pdf-v2', false)
+    await waitFor(() => document.querySelector('.skein-stage-item[data-node-id="export-panel"].is-missing') !== null)
+    expect(app.ctx.nodes.get('export-panel')?.data).toMatchObject({ open: true, noteId: second.id })
+    await app.ctx.settings.set('plugin.export-pdf-v2', true)
+    await waitFor(() => {
+      const restored = document.querySelector<HTMLElement>('.skein-stage-item[data-node-id="export-panel"]')
+      return (
+        restored?.hidden === false &&
+        restored.querySelector('.skein-export-preview')?.textContent?.includes('导出第二篇') === true
+      )
+    })
   })
 })

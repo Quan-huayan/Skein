@@ -1,12 +1,12 @@
 import { Service, type Context } from 'cordis'
-import type { NodeData, NodeId, NodeRecord, Screen } from '@skein/protocol'
+import type { NodeData, NodeId, NodeRecord } from '@skein/protocol'
 import type { StatusContribution, StatusItemHandle, StatusService } from '@skein/plugin-status'
-import type {} from '@skein/plugin-protocols'
+import type { NodeProtocolRole } from '@skein/plugin-protocols'
 
 const STYLE_ID = 'skein-status-v2-style'
 const CSS = `
-.skein-statusbar.v2-statusbar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: flex;
-  align-items: center; min-height: 30px; padding: 0 10px; color: var(--skein-text-muted);
+.skein-statusbar.v2-statusbar { position: relative; display: flex; align-items: center; box-sizing: border-box;
+  width: 100%; height: 100%; min-height: 30px; padding: 0 10px; color: var(--skein-text-muted);
   background: color-mix(in srgb, var(--skein-bg-secondary) 92%, transparent);
   border-top: 1px solid var(--skein-border); font: 11px/1 var(--skein-font-ui); pointer-events: auto;
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
@@ -91,11 +91,17 @@ interface Mounted {
   element: HTMLElement
 }
 
+interface StageVisibility {
+  setSurfaceHidden(nodeId: NodeId, hidden: boolean): void
+}
+
 class StatusV2ServiceImpl extends Service implements StatusService {
   private readonly contributionsById = new Map<string, StatusContribution>()
   private readonly registrationOrder: string[] = []
   private readonly mounted = new Map<string, Mounted>()
   private bar: { element: HTMLElement; items: HTMLElement } | null = null
+  private host: HTMLElement | null = null
+  private stage: StageVisibility | null = null
   private node: NodeRecord | null = null
   private visible = true
   private disposed = false
@@ -125,8 +131,8 @@ class StatusV2ServiceImpl extends Service implements StatusService {
 
   init(): void {
     this.node = this.ensureNode()
-    this.mountBar()
     this.render()
+    this.applyVisibility()
   }
 
   register(contribution: StatusContribution): () => void {
@@ -159,6 +165,7 @@ class StatusV2ServiceImpl extends Service implements StatusService {
       this.mountBar()
     }
     this.render()
+    this.applyVisibility()
     return Promise.resolve()
   }
 
@@ -166,6 +173,7 @@ class StatusV2ServiceImpl extends Service implements StatusService {
     this.disposeMounted()
     this.bar?.element.remove()
     this.bar = null
+    this.host = null
     for (const node of [...this.ctx.nodes.list(STATUS_OWNER)]) {
       if (statusbarData(node) || statusItemData(node)) this.ctx.nodes.remove(node.id, STATUS_OWNER)
     }
@@ -180,12 +188,17 @@ class StatusV2ServiceImpl extends Service implements StatusService {
   setVisible(visible: boolean, notify = false): void {
     const changed = this.visible !== visible
     this.visible = visible
-    if (this.bar) this.bar.element.hidden = !visible
+    this.applyVisibility()
     if (notify && changed) this.ctx.screen.toast(visible ? '状态栏已显示' : '状态栏已隐藏')
     const node = this.node ? this.ctx.nodes.get(this.node.id) : null
     if (node && statusbarData(node)?.visible !== visible) {
       this.node = this.ctx.nodes.update(node.id, STATUS_OWNER, { kind: 'statusbar', visible } as NodeData)
     }
+  }
+
+  setStage(stage: StageVisibility | undefined): void {
+    this.stage = stage ?? null
+    this.applyVisibility()
   }
 
   dispose(): void {
@@ -194,14 +207,38 @@ class StatusV2ServiceImpl extends Service implements StatusService {
     this.disposeMounted()
     this.bar?.element.remove()
     this.bar = null
+    this.host = null
     this.contributionsById.clear()
     this.registrationOrder.length = 0
   }
 
+  /** 舞台把一个状态栏表面容器交给插件；bar 归插件，几何 / 层级 / 生命周期归舞台。 */
+  attachBar(host: HTMLElement): void {
+    if (this.disposed) return
+    if (this.host !== host) {
+      this.bar?.element.remove()
+      this.bar = null
+      this.host = host
+    }
+    this.mountBar()
+    this.render()
+    this.applyVisibility()
+  }
+
+  detachBar(host: HTMLElement): void {
+    if (this.host !== host) return
+    this.bar?.element.remove()
+    this.bar = null
+    this.host = null
+  }
+
+  private applyVisibility(): void {
+    if (this.bar) this.bar.element.hidden = !this.visible
+    if (this.node) this.stage?.setSurfaceHidden(this.node.id, !this.visible)
+  }
+
   private mountBar(): void {
-    if (this.disposed || this.bar || typeof document === 'undefined') return
-    const host = this.ctx.screen.host()
-    if (!host) return
+    if (this.disposed || this.bar || !this.host || typeof document === 'undefined') return
     injectStyle()
     const bar = document.createElement('div')
     bar.className = 'skein-statusbar v2-statusbar'
@@ -212,8 +249,9 @@ class StatusV2ServiceImpl extends Service implements StatusService {
     const items = document.createElement('div')
     items.className = 'v2-statusbar-items'
     bar.append(items)
-    host.append(bar)
+    this.host.append(bar)
     this.bar = { element: bar, items }
+    this.applyVisibility()
   }
 
   private syncItemNodes(contributions: StatusContribution[]): void {
@@ -249,10 +287,12 @@ class StatusV2ServiceImpl extends Service implements StatusService {
 
   private render(): void {
     if (this.disposed) return
-    if (!this.bar) this.mountBar()
-    if (!this.bar) return
     const contributions = this.contributions()
     this.syncItemNodes(contributions)
+    if (!this.bar) return
+    if (this.node && this.bar.element.dataset.statusbar !== this.node.id) {
+      this.bar.element.dataset.statusbar = this.node.id
+    }
     for (const contribution of contributions) {
       if (this.mounted.has(contribution.id)) continue
       const handle = contribution.render()
@@ -287,6 +327,29 @@ class StatusV2ServiceImpl extends Service implements StatusService {
   }
 }
 
+const surfaceRole = (service: StatusV2ServiceImpl): NodeProtocolRole => ({
+  surface: {
+    order: 30,
+    placement: { kind: 'dock', edge: 'bottom', size: 30 },
+    capabilities: {
+      move: true,
+      resize: true,
+      dock: ['top', 'right', 'bottom', 'left'],
+      minW: 160,
+      minH: 28,
+    },
+    dragHandle: '.v2-statusbar',
+    applies: (node) => statusbarData(node) !== null,
+  },
+  a11y: () => ({ label: '状态栏' }),
+  mount: (_node, context) => {
+    service.attachBar(context.element)
+    return {
+      destroy: () => service.detachBar(context.element),
+    }
+  },
+})
+
 export const name = 'status'
 export const inject = ['nodes', 'protocols', 'screen']
 
@@ -294,6 +357,11 @@ export function apply(ctx: Context): void {
   injectStyle()
   const service = new StatusV2ServiceImpl(ctx)
   service.init()
+  ctx.inject(['stage'], (sub) => {
+    const stage = (sub as unknown as { stage?: StageVisibility }).stage
+    service.setStage(stage)
+    sub.effect(() => () => service.setStage(undefined))
+  })
   ctx.effect(() =>
     ctx.protocols.registerOwner({
       id: STATUS_OWNER,
@@ -307,6 +375,7 @@ export function apply(ctx: Context): void {
       id: 'status',
       label: '状态栏',
       roles: {
+        surface: surfaceRole(service),
         statusbar: {
           a11y: () => ({ label: '状态栏' }),
           render: () => undefined,

@@ -40,9 +40,10 @@ const triggerOf = (args: unknown): HTMLElement | null => {
  * 挂载；标签协议本身不依赖这两个可选伴侣。
  */
 export function registerLabelCreate(ctx: Context, service: LabelCreator): void {
-  ctx.inject(['commands', 'workbench'], (sub) => {
+  ctx.inject(['commands', 'workbench', 'screen'], (sub) => {
     const workbench = (sub as unknown as { workbench: WorkbenchPlacer }).workbench
-    const form = new LabelCreateForm(service, (id) => workbench.place(id))
+    const screen = (sub as unknown as { screen: { host(): HTMLElement | null } }).screen
+    const form = new LabelCreateForm(service, (id) => workbench.place(id), () => screen.host())
     sub.effect(() => () => form.dispose())
     sub.effect(() =>
       sub.commands.register(
@@ -62,6 +63,7 @@ class LabelCreateForm {
   constructor(
     private readonly service: LabelCreator,
     private readonly place: (id: string) => void,
+    private readonly host: () => HTMLElement | null,
   ) {
     if (typeof document === 'undefined') return
     const signal = this.listeners.signal
@@ -117,6 +119,8 @@ class LabelCreateForm {
 
   private open(trigger: HTMLElement | null): void {
     if (typeof document === 'undefined') return
+    const host = this.host()
+    if (!host) return
     const text = field('标签文字', '例如：导数')
     const note = field('说明文件（可选）', 'notes/welcome.md')
     const inputs = [text.input, note.input]
@@ -183,7 +187,8 @@ class LabelCreateForm {
     window.dispatchEvent(new CustomEvent('skein:node-popover-open', { detail: { kind: 'label' } }))
     this.popover = element
     this.trigger = trigger
-    document.body.appendChild(element)
+    element.style.pointerEvents = 'auto'
+    host.appendChild(element)
     trigger?.setAttribute('aria-expanded', 'true')
     inputs[0]?.focus()
   }

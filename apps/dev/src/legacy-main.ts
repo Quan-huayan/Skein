@@ -10,9 +10,17 @@ import demoIds from '../../../vaults/calculus/.skein/ids.json?raw'
 
 const stage = document.getElementById('stage')
 const hud = document.getElementById('hud')
-const topbar = document.getElementById('topbar')
 const intro = document.getElementById('intro')
-if (!stage || !hud || !topbar) throw new Error('dev harness 缺 DOM')
+if (!stage || !hud) throw new Error('dev harness 缺 DOM')
+
+// legacy 壳自己创建固定顶栏；v2 的顶栏是 toolbar 插件注册的 surface 节点。
+const topbar = document.createElement('div')
+topbar.className = 'topbar'
+topbar.id = 'topbar'
+topbar.setAttribute('role', 'toolbar')
+topbar.setAttribute('aria-label', '顶栏')
+topbar.hidden = true
+document.body.appendChild(topbar)
 
 function introShouldSkip(): boolean {
   if (typeof window === 'undefined') return true

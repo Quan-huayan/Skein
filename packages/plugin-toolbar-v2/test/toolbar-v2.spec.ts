@@ -7,6 +7,7 @@ import protocols from '@skein/plugin-protocols'
 import commands from '@skein/plugin-commands-v2'
 import toolbar from '../src/index.js'
 import pointer from '@skein/plugin-pointer'
+import screen from '../../plugin-screen-v2/src/index.js'
 
 let app: BootedApp | null = null
 let host: HTMLElement | null = null
@@ -18,6 +19,7 @@ const bundle: SkeinBundle = {
     { plugin: protocols, required: true },
     { plugin: commands, required: true },
     { plugin: pointer, required: true },
+    { plugin: screen, required: true },
     { plugin: toolbar, required: true },
   ],
 }

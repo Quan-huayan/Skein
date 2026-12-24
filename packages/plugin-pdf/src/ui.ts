@@ -1,6 +1,10 @@
 import type { Context } from 'cordis'
-import type { Commands, Screen, ScreenOverlay } from '@skein/protocol'
+import type { Commands, NodeRecord, Screen, ScreenOverlay } from '@skein/protocol'
 import type { PdfDocument, PdfService } from './service.js'
+import { PanelNode, type PanelRuntime } from './panel.js'
+
+export { PanelNode, readPanelOpen } from './panel.js'
+export type { PanelNodeConfig, PanelNodes, PanelProtocols, PanelRuntime, PanelStage } from './panel.js'
 
 const STYLE_ID = 'skein-pdf-style'
 const CSS = `
@@ -8,6 +12,7 @@ const CSS = `
 .skein-pdf-viewer-panel { width: min(1120px, 96vw); height: min(92vh, 980px); display: flex; flex-direction: column;
   overflow: hidden; background: var(--skein-bg-secondary); border: 1px solid var(--skein-border-strong);
   border-radius: var(--skein-radius-l); box-shadow: var(--skein-shadow-3); }
+.skein-stage-item .skein-pdf-viewer-panel { width: 100%; height: 100%; max-width: none; max-height: none; }
 .skein-pdf-viewer-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
   padding: 11px 14px; border-bottom: 1px solid var(--skein-border); background: var(--skein-bg-secondary); }
 .skein-pdf-viewer-title { min-width: 0; }
@@ -30,6 +35,7 @@ const CSS = `
   flex-direction: column; overflow: hidden; color: var(--skein-text); background: var(--skein-bg-secondary);
   border: 1px solid var(--skein-border-strong); border-radius: var(--skein-radius-l);
   box-shadow: var(--skein-shadow-3); font: var(--skein-ui-size)/1.45 var(--skein-font-ui); }
+.skein-stage-item .skein-pdf-library-panel { width: 100%; height: 100%; max-width: none; max-height: none; }
 .skein-pdf-library-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
   padding: 18px 20px 12px; }
 .skein-pdf-library-title { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
@@ -108,9 +114,28 @@ const splitList = (value: string): string[] =>
 const authorsText = (document: PdfDocument): string =>
   document.authors.length > 0 ? document.authors.join('；') : '未填写作者'
 
+export const pdfPanelKind = (
+  record: NodeRecord | null | undefined,
+): 'pdf-library-panel' | 'pdf-viewer-panel' | null => {
+  if (!record || record.owner !== 'pdf') return null
+  if (record.data === null || typeof record.data !== 'object' || Array.isArray(record.data)) return null
+  const kind = (record.data as { kind?: unknown }).kind
+  return kind === 'pdf-library-panel' || kind === 'pdf-viewer-panel' ? kind : null
+}
+
+const pdfPanelId = (record: NodeRecord | null | undefined, kind: string): string | null => {
+  if (pdfPanelKind(record) !== kind) return null
+  const id = (record!.data as { pdfId?: unknown }).pdfId
+  return typeof id === 'string' && id ? id : null
+}
+
 /** 阅读器：Blob URL 交给 WebView 的 PDF 插件；不在应用内伪造解析器。 */
 export class PdfViewer {
   private overlay: ScreenOverlay | null = null
+  private panel: HTMLElement | null = null
+  private surfaceHost: HTMLElement | null = null
+  private readonly panelNode = new PanelNode({ owner: 'pdf', kind: 'pdf-viewer-panel', id: 'pdf-viewer-panel' })
+  private opening = false
   private url: string | null = null
   private currentId: string | null = null
 
@@ -133,6 +158,7 @@ export class PdfViewer {
     }
     if (this.overlay) this.close()
     injectStyle()
+    if (this.url) URL.revokeObjectURL(this.url)
     const blob = new Blob(
       [file.bytes.buffer.slice(file.bytes.byteOffset, file.bytes.byteOffset + file.bytes.byteLength) as ArrayBuffer],
       { type: 'application/pdf' },
@@ -140,6 +166,16 @@ export class PdfViewer {
     const url = URL.createObjectURL(blob)
     this.url = url
     this.currentId = id
+    if (this.panelNode.usesSurface) {
+      this.opening = true
+      const record = this.panelNode.show({ pdfId: id })
+      this.opening = false
+      if (!record) return
+      const panel = this.buildPanel(pdf, id, url)
+      this.panel = panel
+      if (this.surfaceHost) this.surfaceHost.replaceChildren(panel)
+      return
+    }
     const overlay = this.screen.overlay({
       label: 'PDF 阅读器',
       className: 'skein-pdf-viewer-backdrop',
@@ -147,18 +183,23 @@ export class PdfViewer {
       onClose: () => {
         if (this.overlay !== overlay) return
         this.overlay = null
+        this.panel = null
         if (this.url) URL.revokeObjectURL(this.url)
         this.url = null
         this.currentId = null
       },
     })
     this.overlay = overlay
+    const panel = this.buildPanel(pdf, id, url)
+    this.panel = panel
+    overlay.element.append(panel)
+  }
+
+  private buildPanel(pdf: PdfDocument, id: string, url: string): HTMLElement {
     const panel = document.createElement('section')
     panel.className = 'skein-pdf-viewer-panel'
     panel.setAttribute('role', 'dialog')
     panel.setAttribute('aria-label', `PDF 阅读器：${pdf.title}`)
-    overlay.element.append(panel)
-
     const head = document.createElement('header')
     head.className = 'skein-pdf-viewer-head'
     const titleBox = document.createElement('div')
@@ -208,10 +249,55 @@ export class PdfViewer {
     note.textContent = `library 文件：${pdf.path}`
 
     panel.append(head, frame, note)
+    return panel
   }
 
   close(): void {
-    this.overlay?.close()
+    const overlay = this.overlay
+    if (overlay) {
+      overlay.close()
+      return
+    }
+    if (!this.panelNode.usesSurface) return
+    this.panelNode.hide()
+    if (this.url) URL.revokeObjectURL(this.url)
+    this.url = null
+    this.currentId = null
+  }
+
+  attachPanel(host: HTMLElement, node: NodeRecord): void {
+    injectStyle()
+    this.surfaceHost = host
+    this.panelNode.sync(node)
+    const id = pdfPanelId(node, 'pdf-viewer-panel')
+    if (!this.opening && this.panelNode.isOpen && id) void this.open(id)
+  }
+
+  detachPanel(host: HTMLElement): void {
+    if (this.panel?.parentElement !== host) return
+    this.panel.remove()
+    this.panel = null
+    this.surfaceHost = null
+    if (this.url) URL.revokeObjectURL(this.url)
+    this.url = null
+    this.currentId = null
+  }
+
+  focusPanel(): void {
+    this.panel?.querySelector<HTMLElement>('button')?.focus()
+  }
+
+  setSurfaceRuntime(runtime: PanelRuntime | undefined): void {
+    this.panelNode.setRuntime(runtime)
+  }
+
+  teardown(): void {
+    const overlay = this.overlay
+    if (overlay) overlay.close()
+    this.opening = false
+    if (this.url) URL.revokeObjectURL(this.url)
+    this.url = null
+    this.currentId = null
   }
 
   current(): string | null {
@@ -223,6 +309,8 @@ export class PdfViewer {
 export class PdfLibrary {
   private overlay: ScreenOverlay | null = null
   private panel: HTMLElement | null = null
+  private surfaceHost: HTMLElement | null = null
+  private readonly panelNode = new PanelNode({ owner: 'pdf', kind: 'pdf-library-panel', id: 'pdf-library-panel' })
   private list: HTMLElement | null = null
   private count: HTMLElement | null = null
   private status: HTMLElement | null = null
@@ -241,10 +329,25 @@ export class PdfLibrary {
   ) {}
 
   close(): void {
-    this.overlay?.close()
+    const overlay = this.overlay
+    if (overlay) {
+      overlay.close()
+      return
+    }
+    if (!this.panelNode.usesSurface) return
+    this.panelNode.hide()
+    this.editing = null
+    this.confirming = null
+    if (this.confirmTimer) clearTimeout(this.confirmTimer)
+    this.confirmTimer = null
   }
 
   open(): void {
+    if (this.panelNode.usesSurface) {
+      this.panelNode.show()
+      this.searchInput?.focus()
+      return
+    }
     if (this.panel) {
       this.searchInput?.focus()
       return
@@ -267,12 +370,18 @@ export class PdfLibrary {
       },
     })
     this.overlay = overlay
+    const panel = this.createPanel()
+    overlay.element.append(panel)
+    queueMicrotask(() => this.searchInput?.focus())
+  }
+
+  private createPanel(): HTMLElement {
+    injectStyle()
     const panel = document.createElement('section')
     panel.className = 'skein-pdf-library-panel'
     panel.setAttribute('role', 'dialog')
     panel.setAttribute('aria-label', '文献库')
     this.panel = panel
-    overlay.element.append(panel)
 
     const head = document.createElement('header')
     head.className = 'skein-pdf-library-head'
@@ -289,7 +398,7 @@ export class PdfLibrary {
     close.className = 'skein-pdf-library-close'
     close.textContent = '✕'
     close.setAttribute('aria-label', '关闭文献库')
-    close.addEventListener('click', () => overlay.close())
+    close.addEventListener('click', () => this.close())
     head.append(heading, close)
 
     const tools = document.createElement('div')
@@ -334,7 +443,43 @@ export class PdfLibrary {
 
     panel.append(head, tools, count, list, status)
     this.render()
-    queueMicrotask(() => search.focus())
+    return panel
+  }
+
+  attachPanel(host: HTMLElement, node: NodeRecord): void {
+    injectStyle()
+    this.surfaceHost = host
+    this.panelNode.sync(node)
+    if (this.panel && this.panel.parentElement !== host) this.panel.remove()
+    if (!this.panel) this.panel = this.createPanel()
+    if (this.panel.parentElement !== host) host.append(this.panel)
+    this.render()
+  }
+
+  detachPanel(host: HTMLElement): void {
+    if (this.panel?.parentElement !== host) return
+    this.panel.remove()
+    this.panel = null
+    this.surfaceHost = null
+    this.list = null
+    this.count = null
+    this.status = null
+    this.searchInput = null
+  }
+
+  focusPanel(): void {
+    this.searchInput?.focus()
+  }
+
+  setSurfaceRuntime(runtime: PanelRuntime | undefined): void {
+    this.panelNode.setRuntime(runtime)
+  }
+
+  teardown(): void {
+    const overlay = this.overlay
+    if (overlay) overlay.close()
+    if (this.confirmTimer) clearTimeout(this.confirmTimer)
+    this.confirmTimer = null
   }
 
   private say(message: string): void {
@@ -403,7 +548,7 @@ export class PdfLibrary {
     open.type = 'button'
     open.textContent = '打开'
     open.addEventListener('click', () => {
-      this.overlay?.close()
+      this.close()
       void this.viewer.open(pdf.id)
     })
     const note = document.createElement('button')
@@ -414,7 +559,7 @@ export class PdfLibrary {
         .createNote(pdf.id)
         .then(async (created) => {
           if (!created) return
-          this.overlay?.close()
+          this.close()
           await this.commands.run({ plugin: 'text', name: 'open', args: { id: created.id } })
         })
         .catch((error: unknown) => this.say(error instanceof Error ? error.message : '新建笔记失败'))

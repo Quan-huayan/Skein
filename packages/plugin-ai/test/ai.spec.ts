@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { boot, type BootedApp } from '@skein/host'
 import { memoryFs, memoryStore } from '@skein/host/dev'
 import { bundle } from '@skein/bundle-default'
+import { bundle as bundleV2 } from '@skein/bundle-v2'
 import type {} from '../src/index.js'
 
 let app: BootedApp | null = null
@@ -41,6 +42,7 @@ function jsonResponse(body: unknown, headers: Record<string, string> = {}): Resp
 
 afterEach(async () => {
   vi.unstubAllGlobals()
+  app?.ctx.stage?.unmount()
   dom?.remove()
   await app?.dispose()
   app = null
@@ -203,5 +205,50 @@ describe('AI 插件', () => {
     const removed = await instance.ctx.ai.removeMcpServer(server.id)
     expect(removed).toBe(true)
     expect(instance.ctx.ai.mcpToolCount()).toBe(0)
+  })
+
+  it('v2 对话 / MCP 面板是 stage surface：关闭保留节点 / DOM，插件热拔插后恢复', async () => {
+    app = await boot({ host: { fs: memoryFs({ 'notes/a.md': '# A\n' }), store: memoryStore() }, bundle: bundleV2 })
+    await app.ctx.settings.set('plugin.ai', true)
+    await waitFor(() => app!.ctx.get('ai', false) !== undefined)
+    dom = document.createElement('div')
+    Object.defineProperty(dom, 'clientWidth', { configurable: true, value: 1280 })
+    Object.defineProperty(dom, 'clientHeight', { configurable: true, value: 800 })
+    document.body.append(dom)
+    app.ctx.stage.mount(dom)
+
+    await app.ctx.commands.run({ plugin: 'ai', name: 'open' })
+    await waitFor(() => document.querySelector('.skein-ai-panel') !== null)
+    expect(document.querySelector('.skein-screen-overlay')).toBeNull()
+    expect(app.ctx.nodes.get('ai-panel')?.data).toMatchObject({ kind: 'ai-panel', open: true })
+    const wrapper = document.querySelector<HTMLElement>('.skein-stage-item[data-node-id="ai-panel"]')!
+    const panel = wrapper.querySelector<HTMLElement>('.skein-ai-panel')!
+    expect(panel.querySelector('.skein-ai-title')?.textContent).toBe('AI 助手')
+
+    wrapper.querySelector<HTMLButtonElement>('button[aria-label="关闭 AI 助手"]')!.click()
+    await waitFor(() => wrapper.hidden === true)
+    expect(app.ctx.nodes.get('ai-panel')).not.toBeNull()
+    expect(wrapper.querySelector('.skein-ai-panel')).toBe(panel)
+    await app.ctx.commands.run({ plugin: 'ai', name: 'open' })
+    await waitFor(() => wrapper.hidden === false)
+    expect(document.querySelector('.skein-ai-panel')).toBe(panel)
+
+    await app.ctx.commands.run({ plugin: 'ai', name: 'mcp' })
+    await waitFor(() => document.querySelector('.skein-ai-mcp-panel') !== null)
+    expect(app.ctx.nodes.get('ai-mcp-panel')?.data).toMatchObject({ kind: 'ai-mcp-panel', open: true })
+    const mcpWrapper = document.querySelector<HTMLElement>('.skein-stage-item[data-node-id="ai-mcp-panel"]')!
+    const mcpPanel = mcpWrapper.querySelector<HTMLElement>('.skein-ai-mcp-panel')!
+    mcpWrapper.querySelector<HTMLButtonElement>('.skein-ai-mcp-close')!.click()
+    await waitFor(() => mcpWrapper.hidden === true)
+    expect(mcpWrapper.querySelector('.skein-ai-mcp-panel')).toBe(mcpPanel)
+
+    await app.ctx.settings.set('plugin.ai', false)
+    await waitFor(() => document.querySelector('.skein-stage-item[data-node-id="ai-panel"].is-missing') !== null)
+    expect(app.ctx.nodes.get('ai-panel')?.data).toMatchObject({ open: true })
+    await app.ctx.settings.set('plugin.ai', true)
+    await waitFor(() => {
+      const restored = document.querySelector<HTMLElement>('.skein-stage-item[data-node-id="ai-panel"]')
+      return restored?.hidden === false && restored.querySelector('.skein-ai-panel') !== null
+    })
   })
 })

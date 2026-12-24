@@ -3,6 +3,7 @@ import { boot, type BootedApp } from '@skein/host'
 import { memoryFs, memoryStore } from '@skein/host/dev'
 import type { SkeinBundle } from '@skein/protocol'
 import storage from '@skein/plugin-storage-fs'
+import screen from '../../plugin-screen-v2/src/index.js'
 import markdownView from '../src/index.js'
 
 let app: BootedApp
@@ -11,6 +12,7 @@ const bundle: SkeinBundle = {
   name: 'markdown-view-test',
   entries: [
     { plugin: storage, isolate: 'fs', required: true },
+    { plugin: screen, required: true },
     { plugin: markdownView, required: true },
   ],
 }
@@ -30,7 +32,7 @@ afterAll(async () => {
 })
 
 afterEach(() => {
-  document.querySelector('.skein-markdown-view-backdrop')?.remove()
+  document.querySelector<HTMLButtonElement>('.skein-markdown-view-close')?.click()
 })
 
 async function waitFor(check: () => boolean, timeoutMs = 1200): Promise<void> {
@@ -44,6 +46,7 @@ async function waitFor(check: () => boolean, timeoutMs = 1200): Promise<void> {
 describe('Markdown 阅读层', () => {
   it('读取 vault 文件并渲染带标题的阅读层', async () => {
     await app.ctx.markdownView.open('导数', 'notes/view.md')
+    expect(app.ctx.screen.overlays).toBe(1)
     const dialog = document.querySelector('.skein-markdown-view-dialog')
     expect(dialog?.querySelector('h2')?.textContent).toBe('导数')
     expect(dialog?.querySelector('h1')?.textContent).toBe('说明')
@@ -51,16 +54,20 @@ describe('Markdown 阅读层', () => {
     expect(dialog?.querySelector('.skein-markdown-view-edit')).toBeNull()
     dialog?.querySelector<HTMLButtonElement>('.skein-markdown-view-close')?.click()
     expect(document.querySelector('.skein-markdown-view-dialog')).toBeNull()
+    expect(app.ctx.screen.overlays).toBe(0)
   })
 
   it('文件不存在时显示错误而不是崩溃', async () => {
     await app.ctx.markdownView.open('缺失', 'notes/missing.md')
+    expect(app.ctx.screen.overlays).toBe(1)
     expect(document.querySelector('.skein-markdown-view-error')?.textContent).toContain('找不到 Markdown 文件')
-    document.querySelector('.skein-markdown-view-backdrop')?.remove()
+    document.querySelector<HTMLButtonElement>('.skein-markdown-view-close')?.click()
+    expect(app.ctx.screen.overlays).toBe(0)
   })
   it('editable 打开后可以编辑源码、保存并重新阅读', async () => {
     await app.ctx.storage.write('notes/edit.md', new TextEncoder().encode('# 旧标题\n\nold body'))
     await app.ctx.markdownView.open('编辑', 'notes/edit.md', { editable: true })
+    expect(app.ctx.screen.overlays).toBe(1)
     const edit = document.querySelector<HTMLButtonElement>('.skein-markdown-view-edit')
     expect(edit).not.toBeNull()
     edit!.click()
@@ -74,5 +81,6 @@ describe('Markdown 阅读层', () => {
     const stored = await app.ctx.storage.read('notes/edit.md')
     expect(new TextDecoder().decode(stored!.bytes)).toBe('# 新标题\n\nnew body')
     document.querySelector<HTMLButtonElement>('.skein-markdown-view-close')?.click()
+    expect(app.ctx.screen.overlays).toBe(0)
   })
 })

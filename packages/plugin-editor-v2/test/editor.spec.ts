@@ -197,6 +197,24 @@ describe('v2 编辑器', () => {
     expect(document.querySelector('.v2-editor-preview strong')?.textContent).toBe('加粗')
   })
 
+  it('Live Preview / 预览渲染公式，包括单行 $$...$$', async () => {
+    await bootEditor({
+      'notes/a.md': '# A\n\n行内 $E=mc^2$\n\n$$\na^2+b^2=c^2\n$$\n\n$$F=ma$$\n',
+    })
+    await open()
+    await waitFor(
+      () => document.querySelectorAll('.cm-lp-block[data-block="math"] .skein-md-math-block').length === 2,
+    )
+    expect(document.querySelectorAll('.cm-lp-block[data-block="math"] .skein-md-math[data-display="true"]').length).toBe(2)
+    await waitFor(() => document.querySelector('.cm-lp-math .katex') !== null)
+    app!.ctx.editor.setMode(idOf(), 'preview')
+    await waitFor(
+      () => document.querySelectorAll('.v2-editor-preview .skein-md-math-block').length === 2,
+    )
+    expect(document.querySelectorAll('.v2-editor-preview .skein-md-math[data-display="true"]').length).toBe(2)
+    await waitFor(() => document.querySelectorAll('.v2-editor-preview .katex').length >= 3)
+  })
+
   it('恢复崩溃草稿：提示条可恢复 / 丢弃', async () => {
     await bootEditor({ 'notes/a.md': '# A\n\n磁盘内容\n' })
     const id = idOf()

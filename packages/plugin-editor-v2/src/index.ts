@@ -1,3 +1,4 @@
+import 'katex/dist/katex.min.css'
 import { redo, undo } from '@codemirror/commands'
 import { openSearchPanel } from '@codemirror/search'
 import { EditorView as CodeMirror } from '@codemirror/view'

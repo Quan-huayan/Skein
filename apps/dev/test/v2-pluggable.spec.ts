@@ -208,6 +208,11 @@ describe('v2 插件可插拔', () => {
       { id: 'macro-v2', label: '宏', service: 'macro', command: ['macro', 'open'] },
     ]
     app = await boot({ host: { fs: memoryFs({}), store: memoryStore() }, bundle })
+    host = document.createElement('div')
+    Object.defineProperty(host, 'clientWidth', { configurable: true, value: 1280 })
+    Object.defineProperty(host, 'clientHeight', { configurable: true, value: 800 })
+    document.body.append(host)
+    app.ctx.stage.mount(host)
     const plugin = (id: string) => app!.plugins.find((entry) => entry.id === id)!
     for (const item of cases) await app.ctx.settings.set(`plugin.${item.id}`, true)
 

@@ -1,4 +1,4 @@
-import type { CommandContributionEntry } from '@skein/protocol'
+import type { CommandContributionEntry, ScreenOverlay } from '@skein/protocol'
 import type { Context } from 'cordis'
 
 const STYLE_ID = 'skein-command-palette-style'
@@ -68,9 +68,10 @@ const textOf = (entry: CommandContributionEntry): string =>
   `${entry.contribution.label} ${entry.contribution.description ?? ''} ${entry.ref.plugin} ${entry.ref.name}`.toLowerCase()
 
 class CommandPalette {
-  private overlay: HTMLElement | null = null
+  private overlay: ScreenOverlay | null = null
   private input: HTMLInputElement | null = null
   private list: HTMLElement | null = null
+  private status: HTMLElement | null = null
   private entries: CommandContributionEntry[] = []
   private filtered: CommandContributionEntry[] = []
   private active = 0
@@ -85,8 +86,15 @@ class CommandPalette {
       this.input?.select()
       return
     }
-    const backdrop = document.createElement('div')
-    backdrop.className = 'skein-command-palette-backdrop'
+    const overlay = this.ctx.screen.overlay({
+      label: '命令面板',
+      className: 'skein-command-palette-backdrop',
+      closeOnBackdrop: true,
+      onClose: () => {
+        if (this.overlay === overlay) this.overlay = null
+      },
+    })
+    this.overlay = overlay
     const panel = document.createElement('section')
     panel.className = 'skein-command-palette'
     panel.setAttribute('role', 'dialog')
@@ -135,37 +143,29 @@ class CommandPalette {
     hint.append(chip('↑'), chip('↓'), word('选择'), chip('↵'), word('运行'), chip('esc'), word('关闭'))
     footer.append(status, hint)
     panel.append(head, list, footer)
-    backdrop.appendChild(panel)
-    document.body.appendChild(backdrop)
-    this.overlay = backdrop
+    overlay.element.append(panel)
     this.input = input
     this.list = list
+    this.status = status
     this.entries = this.ctx.commands
       .contributions()
       .sort((a, b) => (a.contribution.order ?? 100) - (b.contribution.order ?? 100) || a.contribution.label.localeCompare(b.contribution.label, 'zh'))
     this.active = 0
     input.addEventListener('input', () => this.render())
     input.addEventListener('keydown', (event) => this.onKey(event))
-    backdrop.addEventListener('pointerdown', (event) => {
-      if (event.target === backdrop) this.close()
-    })
-    document.addEventListener('keydown', this.onDocumentKey)
     input.focus()
     this.render()
   }
 
   close(): void {
-    this.overlay?.remove()
+    const overlay = this.overlay
     this.overlay = null
+    overlay?.close()
     this.input = null
     this.list = null
+    this.status = null
     this.filtered = []
     this.active = 0
-    if (typeof document !== 'undefined') document.removeEventListener('keydown', this.onDocumentKey)
-  }
-
-  private readonly onDocumentKey = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape') this.close()
   }
 
   private render(): void {
@@ -175,8 +175,9 @@ class CommandPalette {
     this.filtered = this.entries.filter((entry) => !query || textOf(entry).includes(query))
     this.active = Math.min(this.active, Math.max(0, this.filtered.length - 1))
     list.replaceChildren()
-    const status = this.overlay?.querySelector<HTMLElement>('.skein-command-palette-foot > span')
-    if (status) status.textContent = query ? `${this.filtered.length} 条结果` : `${this.entries.length} 个命令`
+    if (this.status) {
+      this.status.textContent = query ? `${this.filtered.length} 条结果` : `${this.entries.length} 个命令`
+    }
     if (this.filtered.length === 0) {
       const empty = document.createElement('div')
       empty.className = 'skein-command-palette-empty'
@@ -254,7 +255,7 @@ class CommandPalette {
 }
 
 export const name = 'command-palette'
-export const inject = ['commands']
+export const inject = ['commands', 'screen']
 
 export function apply(ctx: Context): void {
   injectStyle()

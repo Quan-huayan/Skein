@@ -1,8 +1,9 @@
 import type { Context } from 'cordis'
 import type { NoteService } from '@skein/plugin-note'
 import { titleOfPath } from '@skein/plugin-note'
-import type { Workspace } from '@skein/protocol'
+import type { NodeRecord, Workspace } from '@skein/protocol'
 import type { NoteHost } from '@skein/plugin-text'
+import type { PanelNodes, PanelProtocols, PanelStage } from './panel.js'
 import {
   BASE_URL_KEY,
   DEFAULT_BASE_URL,
@@ -43,6 +44,65 @@ const asRecord = (value: unknown): Record<string, unknown> =>
 
 const asString = (value: unknown): string | undefined =>
   typeof value === 'string' && value ? value : undefined
+
+const AI_PANEL_OWNER = 'ai'
+const AI_PANEL_PROTOCOL = 'ai-panel'
+const AI_MCP_PROTOCOL = 'ai-mcp'
+
+const aiPanelKind = (node: NodeRecord): 'ai-panel' | 'ai-mcp-panel' | null => {
+  if (node.owner !== AI_PANEL_OWNER) return null
+  if (node.data === null || typeof node.data !== 'object' || Array.isArray(node.data)) return null
+  const kind = (node.data as { kind?: unknown }).kind
+  return kind === 'ai-panel' || kind === 'ai-mcp-panel' ? kind : null
+}
+
+const aiSurfaceRole = (panel: AiPanel) => ({
+  surface: {
+    order: 68,
+    placement: { kind: 'box', x: 960, y: 64, w: 480, h: 760 },
+    capabilities: {
+      move: true,
+      resize: true,
+      dock: ['top', 'right', 'bottom', 'left'],
+      minW: 320,
+      minH: 320,
+    },
+    dragHandle: '.skein-ai-head',
+    applies: (node: NodeRecord) => aiPanelKind(node) === 'ai-panel',
+  },
+  a11y: () => ({ label: 'AI 助手' }),
+  mount: (node: NodeRecord, context: { element: HTMLElement }) => {
+    panel.attachPanel(context.element, node)
+    return {
+      focus: () => panel.focusPanel(),
+      destroy: () => panel.detachPanel(context.element),
+    }
+  },
+})
+
+const mcpSurfaceRole = (panel: McpPanel) => ({
+  surface: {
+    order: 70,
+    placement: { kind: 'box', x: 410, y: 120, w: 620, h: 600 },
+    capabilities: {
+      move: true,
+      resize: true,
+      dock: ['top', 'right', 'bottom', 'left'],
+      minW: 360,
+      minH: 300,
+    },
+    dragHandle: '.skein-ai-mcp-head',
+    applies: (node: NodeRecord) => aiPanelKind(node) === 'ai-mcp-panel',
+  },
+  a11y: () => ({ label: 'MCP 服务器' }),
+  mount: (node: NodeRecord, context: { element: HTMLElement }) => {
+    panel.attachPanel(context.element, node)
+    return {
+      focus: () => panel.focusPanel(),
+      destroy: () => panel.detachPanel(context.element),
+    }
+  },
+})
 
 /** 把笔记本内容暴露成 Tool Use；只依赖 NoteHost / Workspace，不碰别的插件实现。 */
 function registerNotebookTools(service: AiService, workspace: Workspace, notes: NoteHost): Array<() => void> {
@@ -303,6 +363,41 @@ export async function apply(ctx: Context): Promise<void> {
   const mcpPanel = new McpPanel(service, ctx.screen)
   const panel = new AiPanel(ctx, service, mcpPanel, ctx.screen)
 
+  ctx.inject(['nodes', 'protocols', 'stage'], (sub) => {
+    const nodes = (sub as unknown as { nodes: PanelNodes }).nodes
+    const protocols = (sub as unknown as { protocols: PanelProtocols }).protocols
+    const stage = (sub as unknown as { stage: PanelStage }).stage
+    panel.setSurfaceRuntime({ nodes, stage })
+    mcpPanel.setSurfaceRuntime({ nodes, stage })
+    sub.effect(() =>
+      protocols.registerOwner({
+        id: AI_PANEL_OWNER,
+        resolve: (node) => {
+          const kind = aiPanelKind(node)
+          return kind === 'ai-panel' ? AI_PANEL_PROTOCOL : kind === 'ai-mcp-panel' ? AI_MCP_PROTOCOL : null
+        },
+      }),
+    )
+    sub.effect(() =>
+      protocols.registerProtocol(AI_PANEL_OWNER, {
+        id: AI_PANEL_PROTOCOL,
+        label: 'AI 助手',
+        roles: { surface: aiSurfaceRole(panel) },
+      }),
+    )
+    sub.effect(() =>
+      protocols.registerProtocol(AI_PANEL_OWNER, {
+        id: AI_MCP_PROTOCOL,
+        label: 'MCP 服务器',
+        roles: { surface: mcpSurfaceRole(mcpPanel) },
+      }),
+    )
+    sub.effect(() => () => {
+      panel.setSurfaceRuntime(undefined)
+      mcpPanel.setSurfaceRuntime(undefined)
+    })
+  })
+
   ctx.effect(() =>
     ctx.commands.register(
       { plugin: 'ai', name: 'open' },
@@ -405,8 +500,8 @@ export async function apply(ctx: Context): Promise<void> {
   })
 
   ctx.effect(() => () => {
-    panel.close()
-    mcpPanel.close()
+    panel.teardown()
+    mcpPanel.teardown()
     service.dispose()
   })
 }

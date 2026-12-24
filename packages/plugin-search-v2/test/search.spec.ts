@@ -7,6 +7,7 @@ import storage from '@skein/plugin-storage-fs'
 import commands from '@skein/plugin-commands-v2'
 import markdownView from '@skein/plugin-markdown-view'
 import note from '@skein/plugin-note'
+import screen from '../../plugin-screen-v2/src/index.js'
 import search from '../src/index.js'
 
 let app: BootedApp
@@ -19,6 +20,7 @@ const bundle: SkeinBundle = {
     { plugin: commands, required: true },
     { plugin: markdownView, required: true },
     { plugin: note, required: true },
+    { plugin: screen, required: true },
     { plugin: search, required: true },
   ],
 }
@@ -43,7 +45,7 @@ afterAll(async () => {
 
 afterEach(() => {
   app.ctx.noteSearch.close()
-  document.querySelector('.skein-markdown-view-backdrop')?.remove()
+  document.querySelector<HTMLButtonElement>('.skein-markdown-view-close')?.click()
 })
 
 async function waitFor(check: () => boolean, timeoutMs = 1500): Promise<void> {
@@ -64,6 +66,7 @@ describe('v2 搜索', () => {
 
   it('搜索面板列出结果，点击结果打开可编辑笔记', async () => {
     app.ctx.noteSearch.open()
+    expect(app.ctx.screen.overlays).toBe(1)
     const input = document.querySelector<HTMLInputElement>('.skein-search-input')
     expect(input).not.toBeNull()
     input!.value = '累积'
@@ -73,6 +76,7 @@ describe('v2 搜索', () => {
     expect(result?.textContent).toContain('积分')
     result!.click()
     await waitFor(() => document.querySelector('.skein-markdown-view-dialog') !== null)
+    expect(app.ctx.screen.overlays).toBe(1)
     const dialog = document.querySelector('.skein-markdown-view-dialog')
     expect(dialog?.textContent).toContain('积分是累积')
     expect(dialog?.querySelector('.skein-markdown-view-edit')).not.toBeNull()
@@ -81,6 +85,7 @@ describe('v2 搜索', () => {
 
   it('搜索面板：分组、匹配高亮、清空、键盘上下与 Enter', async () => {
     app.ctx.noteSearch.open()
+    expect(app.ctx.screen.overlays).toBe(1)
     const input = document.querySelector<HTMLInputElement>('.skein-search-input')!
     await waitFor(() => document.querySelectorAll('.skein-search-result').length === 2)
     expect(document.querySelector('.skein-search-section')?.textContent).toBe('全部笔记')
@@ -101,12 +106,15 @@ describe('v2 搜索', () => {
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     await waitFor(() => document.querySelector('.skein-markdown-view-dialog') !== null)
     expect(document.querySelector('.skein-search-backdrop')).toBeNull()
+    expect(app.ctx.screen.overlays).toBe(1)
     document.querySelector<HTMLButtonElement>('.skein-markdown-view-close')?.click()
   })
 
   it('Ctrl/Cmd+K 打开搜索', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))
     expect(document.querySelector('.skein-search-backdrop')).not.toBeNull()
+    expect(app.ctx.screen.overlays).toBe(1)
     app.ctx.noteSearch.close()
+    expect(app.ctx.screen.overlays).toBe(0)
   })
 })

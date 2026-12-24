@@ -22,15 +22,27 @@ export interface StageItem extends Record<string, unknown> {
   order?: number
   /** 表面从浮动状态停靠前的大小；拖离停靠边时恢复它。 */
   restore?: { x: number; y: number; w: number; h: number }
+  /** 覆盖 capabilities.fitWidth：用户手动缩放宽度后固定为 false，刷新后仍保留。 */
+  fitWidth?: boolean
 }
 
 export interface StageData extends Record<string, unknown> {
   kind: 'stage'
   items: StageItem[]
+  /** 多舞台：哪个舞台节点当前挂载到宿主。 */
+  active?: boolean
 }
 
 export interface Stage {
   readonly nodeId: NodeId
+  /** 已存在的舞台节点；每个舞台有自己的 items / 布局。 */
+  stages(): NodeId[]
+  /** 新建舞台节点；默认不激活。 */
+  createStage(options?: { id?: NodeId; activate?: boolean }): NodeId
+  /** 切换当前激活舞台；同一时间只挂载一个舞台。 */
+  setStage(stageId: NodeId): boolean
+  /** 舞台是否已挂到宿主；面板在未挂载时回退到 screen 浮层。 */
+  readonly isMounted: boolean
   mount(host: HTMLElement): void
   unmount(): void
   refresh(): void
@@ -153,6 +165,7 @@ const readStage = (record: NodeRecord | null | undefined): StageData | null => {
       placement: readPlacement(raw.placement),
     }
     if (typeof raw.order === 'number' && Number.isFinite(raw.order)) item.order = raw.order
+    if (typeof raw.fitWidth === 'boolean') item.fitWidth = raw.fitWidth
     const restore = raw.restore
     if (
       isObject(restore) &&
@@ -165,7 +178,7 @@ const readStage = (record: NodeRecord | null | undefined): StageData | null => {
     }
     items.push(item)
   }
-  return { kind: 'stage', items }
+  return { kind: 'stage', items, ...(isObject(record.data) && record.data.active === true ? { active: true } : {}) }
 }
 
 const isInteractive = (target: Element | null): boolean =>
@@ -215,7 +228,7 @@ interface ResizeState {
 const HANDLE_DIRS = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'] as const
 
 class StageServiceImpl extends Service implements Stage {
-  readonly nodeId: NodeId
+  private activeStageId: NodeId
   private host: HTMLElement | null = null
   private root: HTMLElement | null = null
   private readonly mounted = new Map<NodeId, Mounted>()
@@ -227,20 +240,72 @@ class StageServiceImpl extends Service implements Stage {
   private resize: ResizeState | null = null
   private dockPreview: HTMLElement | null = null
 
-  constructor(ctx: Context) {
-    super(ctx, 'stage')
-    this.nodeId = this.ensureNode().id
+  get isMounted(): boolean {
+    return this.root !== null
   }
 
-  private ensureNode(): NodeRecord {
-    const existing = this.ctx.nodes.list(STAGE_OWNER).find((record) => readStage(record) !== null)
-    if (existing) return existing
-    const id = this.ctx.nodes.get(STAGE_ID) ? undefined : STAGE_ID
-    return this.ctx.nodes.spawn(
+  get nodeId(): NodeId {
+    return this.activeStageId
+  }
+
+  constructor(ctx: Context) {
+    super(ctx, 'stage')
+    const stages = this.ctx.nodes.list(STAGE_OWNER).filter((record) => readStage(record) !== null)
+    let chosen = stages.find((record) => readStage(record)?.active === true) ?? stages[0]
+    if (!chosen) {
+      const id = this.ctx.nodes.get(STAGE_ID) ? undefined : STAGE_ID
+      chosen = this.ctx.nodes.spawn(
+        STAGE_OWNER,
+        { kind: 'stage', items: [], active: true } satisfies StageData as NodeData,
+        id ? { id } : {},
+      )
+    } else if (readStage(chosen)?.active !== true) {
+      chosen = this.ctx.nodes.update(chosen.id, STAGE_OWNER, {
+        ...readStage(chosen)!,
+        active: true,
+      } satisfies StageData as NodeData)
+    }
+    for (const record of stages) {
+      if (record.id === chosen.id) continue
+      const data = readStage(record)
+      if (data?.active) {
+        this.ctx.nodes.update(record.id, STAGE_OWNER, { ...data, active: false } satisfies StageData as NodeData)
+      }
+    }
+    this.activeStageId = chosen.id
+  }
+
+  stages(): NodeId[] {
+    return this.ctx.nodes
+      .list(STAGE_OWNER)
+      .filter((record) => readStage(record) !== null)
+      .map((record) => record.id)
+  }
+
+  createStage(options: { id?: NodeId; activate?: boolean } = {}): NodeId {
+    const record = this.ctx.nodes.spawn(
       STAGE_OWNER,
-      { kind: 'stage', items: [] } satisfies StageData as NodeData,
-      id ? { id } : {},
+      { kind: 'stage', items: [], active: false } satisfies StageData as NodeData,
+      options.id ? { id: options.id } : {},
     )
+    if (options.activate) this.setStage(record.id)
+    return record.id
+  }
+
+  setStage(stageId: NodeId): boolean {
+    if (stageId === this.activeStageId) return true
+    const next = this.ctx.nodes.get(stageId)
+    const nextData = readStage(next)
+    if (!next || !nextData) return false
+    const current = this.ctx.nodes.get(this.activeStageId)
+    const currentData = readStage(current)
+    if (current && currentData) {
+      this.ctx.nodes.update(current.id, STAGE_OWNER, { ...currentData, active: false } as StageData as NodeData)
+    }
+    this.ctx.nodes.update(next.id, STAGE_OWNER, { ...nextData, active: true } as StageData as NodeData)
+    this.activeStageId = stageId
+    this.refresh()
+    return true
   }
 
   private data(): StageData {
@@ -250,7 +315,11 @@ class StageServiceImpl extends Service implements Stage {
   private write(items: StageItem[]): void {
     const current = this.data()
     if (JSON.stringify(current.items) === JSON.stringify(items)) return
-    this.ctx.nodes.update(this.nodeId, STAGE_OWNER, { kind: 'stage', items } satisfies StageData as NodeData)
+    this.ctx.nodes.update(this.nodeId, STAGE_OWNER, {
+      kind: 'stage',
+      items,
+      ...(current.active ? { active: true } : {}),
+    } satisfies StageData as NodeData)
   }
 
   private surfaceOf(node: NodeRecord): SurfaceLookup | null {
@@ -259,6 +328,19 @@ class StageServiceImpl extends Service implements Stage {
     const family = interpretation.role.surface
     if (family?.applies && !family.applies(node)) return null
     return { interpretation, family }
+  }
+
+  private surfaceExcluded(node: NodeRecord): boolean {
+    const interpretation = this.ctx.protocols.interpret(node, 'surface')
+    if (!interpretation || !interpretation.role.mount) return false
+    const family = interpretation.role.surface
+    if (!family?.applies) return false
+    try {
+      return !family.applies(node)
+    } catch (error) {
+      this.ctx.logger.warn('表面过滤失败', error)
+      return false
+    }
   }
 
   private placementOf(surface: SurfaceLookup, record: NodeRecord): SurfacePlacement {
@@ -288,7 +370,8 @@ class StageServiceImpl extends Service implements Stage {
     // 节点被 owner 删掉时清掉引用；插件被停用但节点还在时保留引用。
     for (let index = items.length - 1; index >= 0; index -= 1) {
       const nodeId = items[index]!.node
-      if (!this.ctx.nodes.get(nodeId)) {
+      const record = this.ctx.nodes.get(nodeId)
+      if (!record || this.surfaceExcluded(record)) {
         items.splice(index, 1)
         byNode.delete(nodeId)
         changed = true
@@ -351,16 +434,32 @@ class StageServiceImpl extends Service implements Stage {
   }
 
   setPlacement(nodeId: NodeId, placement: SurfacePlacement): boolean {
+    return this.setItemPlacement(nodeId, placement)
+  }
+
+  private setItemPlacement(
+    nodeId: NodeId,
+    placement: SurfacePlacement,
+    fitWidth?: boolean,
+    restore?: { x: number; y: number; w: number; h: number },
+  ): boolean {
     const items = this.data().items.map((item) => ({ ...item }))
     const item = items.find((candidate) => candidate.node === nodeId)
     if (!item) return false
     const previous = item.placement
     item.placement = readPlacement(placement)
-    if (item.placement.kind === 'dock' && previous.kind === 'box') {
-      item.restore = { ...previous }
+    if (item.placement.kind === 'dock') {
+      if (previous.kind === 'box') {
+        item.restore = { ...previous }
+      } else if (previous.kind !== 'dock' && restore) {
+        // 从 anchor（例如默认顶栏）直接拖到边缘时，没有旧的 box 数据；
+        // 用拖动开始时量到的视觉盒保存 restore，收回时才不会变成贴满屏幕的巨型窗。
+        item.restore = { ...restore }
+      }
     } else if (item.placement.kind === 'box') {
       delete item.restore
     }
+    if (fitWidth !== undefined) item.fitWidth = fitWidth
     this.write(items)
     if (this.root) this.render()
     // 舞台是几何真相；表面可以用 place 把最终结果镜像到自己的数据。
@@ -405,11 +504,17 @@ class StageServiceImpl extends Service implements Stage {
     }
   }
 
-  private applyPlacement(nodeId: NodeId, wrapper: HTMLElement, placement: SurfacePlacement, capabilities?: SurfaceCapabilities): void {
+  private applyPlacement(
+    nodeId: NodeId,
+    wrapper: HTMLElement,
+    placement: SurfacePlacement,
+    capabilities?: SurfaceCapabilities,
+    item?: StageItem,
+  ): void {
     if (this.drag?.nodeId === nodeId || this.resize?.nodeId === nodeId) return
     const { w: vw, h: vh } = this.viewport()
-    const minW = Math.max(40, capabilities?.minW ?? 160)
-    const minH = Math.max(40, capabilities?.minH ?? 80)
+    const minW = Math.max(24, capabilities?.minW ?? 160)
+    const minH = Math.max(24, capabilities?.minH ?? 80)
     wrapper.style.left = ''
     wrapper.style.top = ''
     wrapper.style.right = ''
@@ -437,7 +542,7 @@ class StageServiceImpl extends Service implements Stage {
       return
     }
     if (placement.kind === 'box') {
-      const fitWidth = capabilities?.fitWidth === true
+      const fitWidth = capabilities?.fitWidth === true && item?.fitWidth !== false
       const width = Math.min(Math.max(placement.w, minW), vw)
       const height = Math.min(Math.max(placement.h, minH), vh)
       const x = clamp(placement.x, 0, vw - width)
@@ -537,8 +642,10 @@ class StageServiceImpl extends Service implements Stage {
     nodeId: NodeId,
     placement: SurfacePlacement,
     capabilities?: SurfaceCapabilities,
+    item?: StageItem,
   ): void {
-    const key = placement.kind === 'box' && capabilities?.fitWidth === true ? 'box' : 'none'
+    const key =
+      placement.kind === 'box' && capabilities?.fitWidth === true && item?.fitWidth !== false ? 'box' : 'none'
     if (entry.fitWidthKey === key) return
     entry.fitObserver?.disconnect()
     entry.fitObserver = null
@@ -583,13 +690,13 @@ class StageServiceImpl extends Service implements Stage {
         existing.wrapper.hidden = this.hidden.has(nodeId)
         existing.wrapper.dataset.order = String(index)
         existing.wrapper.style.zIndex = String(index + 1)
-        this.applyPlacement(nodeId, existing.wrapper, item.placement, lookup?.family?.capabilities)
+        this.applyPlacement(nodeId, existing.wrapper, item.placement, lookup?.family?.capabilities, item)
         if (existing.record !== record) {
           existing.record = record
           existing.handle.update?.(record)
         }
         this.syncHandles(existing, nodeId, item.placement, lookup?.family?.capabilities)
-        this.syncFitObserver(existing, nodeId, item.placement, lookup?.family?.capabilities)
+        this.syncFitObserver(existing, nodeId, item.placement, lookup?.family?.capabilities, item)
         return existing.wrapper
       }
       this.unmountItem(nodeId)
@@ -604,7 +711,7 @@ class StageServiceImpl extends Service implements Stage {
     const content = document.createElement('div')
     content.className = 'skein-stage-content'
     wrapper.append(content)
-    this.applyPlacement(nodeId, wrapper, item.placement, lookup?.family?.capabilities)
+    this.applyPlacement(nodeId, wrapper, item.placement, lookup?.family?.capabilities, item)
 
     // 表面挂载时可能立刻检查 DOM 是否已连接（例如 toolbar 的 root 集合）。
     this.root?.append(wrapper)
@@ -678,7 +785,7 @@ class StageServiceImpl extends Service implements Stage {
       }
       this.mounted.set(nodeId, entry)
       this.syncHandles(entry, nodeId, item.placement, lookup.family?.capabilities)
-      this.syncFitObserver(entry, nodeId, item.placement, lookup.family?.capabilities)
+      this.syncFitObserver(entry, nodeId, item.placement, lookup.family?.capabilities, item)
     } catch (error) {
       this.ctx.logger.warn('表面挂载失败', error)
       wrapper.classList.add('is-missing')
@@ -707,15 +814,19 @@ class StageServiceImpl extends Service implements Stage {
     injectStyle()
     const items = this.data().items
     const desired = new Set<NodeId>()
+    for (const item of items) {
+      if (this.ctx.nodes.get(item.node)) desired.add(item.node)
+    }
+    // 先卸载不再需要的表面，再挂新表面：同一服务从一个宿主换到另一个宿主时，
+    // 旧句柄的 destroy 不能把新挂载的 DOM 一起收走。
+    for (const nodeId of [...this.mounted.keys()]) {
+      if (!desired.has(nodeId)) this.unmountItem(nodeId)
+    }
     for (let index = 0; index < items.length; index += 1) {
       const item = items[index]!
       const record = this.ctx.nodes.get(item.node)
       if (!record) continue
-      desired.add(item.node)
       this.mountItem(item.node, item, index, record)
-    }
-    for (const nodeId of [...this.mounted.keys()]) {
-      if (!desired.has(nodeId)) this.unmountItem(nodeId)
     }
     // 保持 DOM 顺序与 z-order 数据一致；只在顺序变化时移动 wrapper。
     const desiredWrappers = items
@@ -849,11 +960,19 @@ class StageServiceImpl extends Service implements Stage {
     const box = this.boxOf(drag.wrapper)
     const edge = this.dockEdgeAt(pointer.event, drag.capabilities)
     if (edge) {
-      this.setPlacement(drag.nodeId, {
-        kind: 'dock',
-        edge,
-        size: edge === 'left' || edge === 'right' ? box.w : box.h,
-      })
+      const item = this.data().items.find((candidate) => candidate.node === drag.nodeId)
+      const keepRestore =
+        item && item.placement.kind !== 'dock' && item.placement.kind !== 'box' ? { ...drag.box } : undefined
+      this.setItemPlacement(
+        drag.nodeId,
+        {
+          kind: 'dock',
+          edge,
+          size: edge === 'left' || edge === 'right' ? box.w : box.h,
+        },
+        undefined,
+        keepRestore,
+      )
     } else {
       this.setPlacement(drag.nodeId, { kind: 'box', ...box })
     }
@@ -898,8 +1017,8 @@ class StageServiceImpl extends Service implements Stage {
     const dx = pointer.dx
     const dy = pointer.dy
     const { w: vw, h: vh } = this.viewport()
-    const minW = Math.max(40, state.capabilities.minW ?? 160)
-    const minH = Math.max(40, state.capabilities.minH ?? 80)
+    const minW = Math.max(24, state.capabilities.minW ?? 160)
+    const minH = Math.max(24, state.capabilities.minH ?? 80)
     if (state.placement.kind === 'dock') {
       const root = this.rootRect()
       const edge = state.edge
@@ -967,7 +1086,14 @@ class StageServiceImpl extends Service implements Stage {
         size: state.placement.edge === 'left' || state.placement.edge === 'right' ? box.w : box.h,
       })
     } else {
-      this.setPlacement(state.nodeId, { kind: 'box', ...box })
+      // 工具栏这类 fitWidth 表面：用户一旦横向缩放，就固定为用户给的宽度，
+      // 否则 applyPlacement 会立刻按内容宽度把它弹回去。
+      const horizontal = state.dir.includes('e') || state.dir.includes('w')
+      this.setItemPlacement(
+        state.nodeId,
+        { kind: 'box', ...box },
+        state.capabilities.fitWidth === true && horizontal ? false : undefined,
+      )
     }
     pointer.event.preventDefault()
   }

@@ -7,7 +7,7 @@ let app: BootedApp | null = null
 let host: HTMLElement | null = null
 
 afterEach(async () => {
-  app?.ctx.workbench?.unmount()
+  app?.ctx.stage?.unmount()
   document.querySelectorAll('.skein-screen').forEach((element) => element.remove())
   host?.remove()
   host = null
@@ -39,7 +39,7 @@ describe('v2 国际化', () => {
     Object.defineProperty(host, 'clientHeight', { configurable: true, value: 800 })
     document.body.append(host)
     app.ctx.workbench.place(record.id)
-    app.ctx.workbench.mount(host)
+    app.ctx.stage.mount(host)
     await waitFor(() => host!.querySelector('.skein-note-card-title')?.textContent === '设置')
 
     await app.ctx.i18n.setLocale('en')

@@ -1,6 +1,42 @@
 import type { Context } from 'cordis'
-import type { ScreenOverlay } from '@skein/protocol'
+import type { NodeData, NodeId, NodeRecord, ScreenOverlay } from '@skein/protocol'
 import type { VaultController, VaultEntry } from './vaults.js'
+
+const PANEL_OWNER = 'vaults'
+const PANEL_PROTOCOL = 'vaults'
+const PANEL_KIND = 'vaults-panel'
+const PANEL_ID = 'vaults-panel'
+
+interface PanelNodes {
+  get(id: NodeId): NodeRecord | null
+  list(owner: string): NodeRecord[]
+  spawn(owner: string, data: NodeData, options?: { id?: NodeId }): NodeRecord
+  update(id: NodeId, owner: string, data: NodeData): NodeRecord
+}
+
+interface PanelStage {
+  readonly isMounted: boolean
+  setSurfaceHidden(nodeId: NodeId, hidden: boolean): void
+  refresh(): void
+}
+
+interface PanelProtocols {
+  registerOwner(owner: { id: string; resolve(node: NodeRecord): string | null }): () => void
+  registerProtocol(owner: string, protocol: unknown): () => void
+}
+
+interface PanelRuntime {
+  nodes: PanelNodes
+  stage: PanelStage
+}
+
+const readPanelOpen = (record: NodeRecord | null | undefined): boolean | null => {
+  if (!record || record.owner !== PANEL_OWNER) return null
+  if (record.data === null || typeof record.data !== 'object' || Array.isArray(record.data)) return null
+  const data = record.data as { kind?: unknown; open?: unknown }
+  if (data.kind !== PANEL_KIND) return null
+  return data.open === true
+}
 
 const STYLE_ID = 'skein-vaults-style'
 const CSS = `
@@ -10,6 +46,7 @@ const CSS = `
   border: 1px solid var(--skein-border-strong); border-radius: 16px;
   box-shadow: 0 28px 90px rgba(0, 0, 0, .32), 0 2px 8px rgba(0, 0, 0, .12);
   font: var(--skein-ui-size)/1.5 var(--skein-font-ui); }
+.skein-stage-item .skein-vaults { width: 100%; height: 100%; max-width: none; max-height: none; }
 .skein-vaults:focus { outline: none; }
 .skein-vaults-head { display: flex; align-items: center; justify-content: space-between; gap: 16px;
   flex: none; padding: 16px 18px 12px; }
@@ -118,31 +155,61 @@ export function registerVaultUi(
 ): () => void {
   injectStyle()
   let overlay: ScreenOverlay | null = null
+  let panelEl: HTMLElement | null = null
+  let stage: PanelStage | null = null
+  let nodes: PanelNodes | null = null
+  let panelNodeId: NodeId | null = null
+  let openState = false
   let busy = false
+
+  const findPanelNode = (): NodeRecord | null => {
+    if (!nodes) return null
+    for (const record of nodes.list(PANEL_OWNER)) {
+      if (readPanelOpen(record) !== null) return record
+    }
+    return null
+  }
+
+  const ensurePanelNode = (open: boolean): NodeRecord | null => {
+    if (!nodes) return null
+    let record = panelNodeId ? nodes.get(panelNodeId) : null
+    if (!record || readPanelOpen(record) === null) record = findPanelNode()
+    if (!record) {
+      const id = nodes.get(PANEL_ID) ? undefined : PANEL_ID
+      record = nodes.spawn(PANEL_OWNER, { kind: PANEL_KIND, open } as NodeData, id ? { id } : undefined)
+    } else if (readPanelOpen(record) !== open) {
+      record = nodes.update(record.id, PANEL_OWNER, { kind: PANEL_KIND, open } as NodeData)
+    }
+    panelNodeId = record.id
+    return record
+  }
 
   const close = (): void => {
     const active = overlay
-    overlay = null
-    active?.close()
+    if (active) {
+      overlay = null
+      active.close()
+      panelEl = null
+      openState = false
+      return
+    }
+    if (!stage) return
+    const id = panelNodeId
+    openState = false
+    if (!id) return
+    stage.setSurfaceHidden(id, true)
+    const record = nodes?.get(id)
+    if (nodes && record && readPanelOpen(record) !== false) {
+      nodes.update(id, PANEL_OWNER, { kind: PANEL_KIND, open: false } as NodeData)
+    }
   }
 
-  const open = (): void => {
-    if (overlay) return
-    const handle = ctx.screen.overlay({
-      label: '仓库',
-      className: 'skein-vaults-overlay',
-      closeOnBackdrop: true,
-      onClose: () => {
-        if (overlay === handle) overlay = null
-      },
-    })
-    overlay = handle
-    handle.element.dataset.vaults = ''
-
+  const createPanel = (modal: boolean): HTMLElement => {
+    injectStyle()
     const panel = document.createElement('section')
     panel.className = 'skein-vaults'
     panel.setAttribute('role', 'dialog')
-    panel.setAttribute('aria-modal', 'true')
+    if (modal) panel.setAttribute('aria-modal', 'true')
     panel.setAttribute('aria-label', '切换仓库')
     panel.tabIndex = -1
 
@@ -267,8 +334,71 @@ export function registerVaultUi(
     foot.className = 'skein-vaults-foot'
     foot.textContent = '切换仓库会先保存当前编辑，再用全新的隔离环境载入目标仓库。'
     panel.append(head, list, forms, error, foot)
-    handle.element.append(panel)
-    panel.focus()
+    panelEl = panel
+    return panel
+  }
+
+  const openSurface = (): void => {
+    const record = ensurePanelNode(true)
+    if (!record) return
+    openState = true
+    stage?.setSurfaceHidden(record.id, false)
+    stage?.refresh()
+    panelEl?.focus()
+  }
+
+  const open = (): void => {
+    if (stage?.isMounted && nodes) {
+      openSurface()
+      return
+    }
+    if (overlay) return
+    const handle = ctx.screen.overlay({
+      label: '仓库',
+      className: 'skein-vaults-overlay',
+      closeOnBackdrop: true,
+      onClose: () => {
+        if (overlay !== handle) return
+        overlay = null
+        panelEl = null
+        openState = false
+      },
+    })
+    overlay = handle
+    handle.element.dataset.vaults = ''
+    const element = createPanel(true)
+    handle.element.append(element)
+    openState = true
+    element.focus()
+  }
+
+  const attachPanel = (host: HTMLElement, node: NodeRecord): void => {
+    const open = readPanelOpen(node)
+    if (open !== null) {
+      panelNodeId = node.id
+      openState = open
+    }
+    if (panelEl && panelEl.parentElement !== host) panelEl.remove()
+    if (!panelEl) panelEl = createPanel(false)
+    if (panelEl.parentElement !== host) host.append(panelEl)
+    stage?.setSurfaceHidden(node.id, open !== true)
+  }
+
+  const detachPanel = (host: HTMLElement): void => {
+    if (panelEl?.parentElement !== host) return
+    panelEl.remove()
+    panelEl = null
+  }
+
+  const setSurfaceRuntime = (runtime: PanelRuntime | undefined): void => {
+    stage = runtime?.stage ?? null
+    nodes = runtime?.nodes ?? null
+    if (!nodes) return
+    const existing = findPanelNode()
+    if (!existing) return
+    panelNodeId = existing.id
+    openState = readPanelOpen(existing) === true
+    stage?.setSurfaceHidden(existing.id, !openState)
   }
 
   async function switchTo(id: string): Promise<void> {
@@ -281,6 +411,51 @@ export function registerVaultUi(
       throw reason
     }
   }
+
+  ctx.inject(['nodes', 'protocols', 'stage'], (sub) => {
+    const runtimeNodes = (sub as unknown as { nodes: PanelNodes }).nodes
+    const runtimeProtocols = (sub as unknown as { protocols: PanelProtocols }).protocols
+    const runtimeStage = (sub as unknown as { stage: PanelStage }).stage
+    setSurfaceRuntime({ nodes: runtimeNodes, stage: runtimeStage })
+    sub.effect(() =>
+      runtimeProtocols.registerOwner({
+        id: PANEL_OWNER,
+        resolve: (node) => (readPanelOpen(node) !== null ? PANEL_PROTOCOL : null),
+      }),
+    )
+    sub.effect(() =>
+      runtimeProtocols.registerProtocol(PANEL_OWNER, {
+        id: PANEL_PROTOCOL,
+        label: '仓库',
+        roles: {
+          surface: {
+            surface: {
+              order: 66,
+              placement: { kind: 'box', x: 360, y: 130, w: 540, h: 600 },
+              capabilities: {
+                move: true,
+                resize: true,
+                dock: ['top', 'right', 'bottom', 'left'],
+                minW: 340,
+                minH: 320,
+              },
+              dragHandle: '.skein-vaults-head',
+              applies: (node: NodeRecord) => readPanelOpen(node) !== null,
+            },
+            a11y: () => ({ label: '仓库' }),
+            mount: (node: NodeRecord, context: { element: HTMLElement }) => {
+              attachPanel(context.element, node)
+              return {
+                focus: () => panelEl?.focus(),
+                destroy: () => detachPanel(context.element),
+              }
+            },
+          },
+        },
+      }),
+    )
+    sub.effect(() => () => setSurfaceRuntime(undefined))
+  })
 
   const unregister = ctx.commands.register(
     { plugin: 'vaults', name: 'switch' },

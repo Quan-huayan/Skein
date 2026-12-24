@@ -410,3 +410,77 @@
 - **拖拽清理**：所有指针拖拽统一在越过阈值后 pointer capture，监听 `buttons=0` / `lostpointercapture` / 窗口失焦 / pointercancel，并按 pointerId 过滤；toolbar / workbench / dock 在拖拽期间延后刷新，pointercancel 回滚。修复松手后继续拖动、ghost / 插入指示器残留、click 丢失和拖拽被重绘打断。
 - **验证**：67 文件 / 327 tests；typecheck、tsc -b、Vite build 通过；真实 Chromium 1440×900 / 760×820 验证：editor 拖 / 缩放 / 左停靠 / 停靠边缩放 / 拖出恢复、工具栏 command 拖出不复制、note 拖入拖出工具栏、工具栏 surface 拖动且 box 宽度随内容变化、工具栏按钮换位、拖拽松手 / 失焦 / pointercancel 清理、停靠栏移动 / 缩放 / 随画布平移缩放 / pin 窗口固定、停靠后 37 条边与节点连接保留、卡片拖入/拖出停靠栏；axe WCAG AA 0 violations。
 - **边界**：工具栏 surface 目前只移动、未 dock；面板 / 状态栏仍未 surface 化；多舞台 / 多 canvas 仍未做。
+
+## 状态栏 / 工具栏表面（2026-12-23）
+
+- **状态栏 surface**：`plugin-status-v2` 不再通过 screen host 挂载底部 bar。协议新增 `surface` role，`statusbar-main` 默认 `{ kind: 'dock', edge: 'bottom', size: 30 }` / order 30，声明 move / resize / 四边 dock；`StatusService` 只负责 bar 内部 DOM 与贡献，stage 持有 wrapper。`status.visible` 通过 `stage.setSurfaceHidden` 隐藏 / 恢复表面，不卸载 DOM、不删除节点；插件热插拔时节点保留。
+- **工具栏 surface**：capabilities 增加 `resize: true` 与 `dock: ['top','right','bottom','left']`，`minW: 240 / minH: 42`；停靠到左 / 右时 `.topbar` 转纵向布局，顶 / 底停靠给舞台 `↗` 收回按钮留出右侧空间。
+- **fitWidth 与几何**：`StageItem` 增加持久化的 `fitWidth` 覆盖；工具栏 box 横向缩放后写 `fitWidth: false`，宽度不再被 ResizeObserver / 内容宽度顶回。从 anchor 直接停靠时保存拖动前视觉盒的 `restore`，收回 / 拖离停靠边不会变成满屏高度。stage 最小尺寸下限 40 → 24，使 30 高状态栏的数据与显示一致。
+- **验证**：69 文件 / 348 tests；`tsc -p tsconfig.check.json --noEmit`、`tsc -b` 通过。真实 Chromium（Playwright）1440×900 / 760×820：状态栏挂在 stage 且默认底部 dock、隐藏 / 显示保留节点与 DOM、工具栏拖到左边缘停靠 / 停靠边缩放 / 收回 / box 横向缩放并持久化 `fitWidth: false`、状态栏拖成 box 再拖回底边停靠；axe WCAG AA 0 violations；无 console error。
+- **边界**：面板节点化（设置 / TODO / 日程 / 仓库 / AI / PDF / 宏 / 导出等）、工作台列表独立视图、多舞台 / 多 canvas 仍未做。
+
+## 面板节点化第一批：设置 / 待办 / 日程（2026-12-23）
+
+- **节点与协议**：`settings-panel` / `todos-panel` / `schedule-panel`（owner 为各自插件，data `{ kind, open }`）注册 `surface` role；默认 `box` 落位（order 60 / 62 / 64），header 作为 `dragHandle`，声明 move / resize / 四边 dock。节点首次 `open` 时才创建。
+- **开关与生命周期**：关闭按钮 / Esc 写 `open:false` 并调用 `stage.setSurfaceHidden(id, true)`，节点与 DOM 保留；重新打开写 `open:true` 并复用同一 wrapper / DOM。布局与 open 状态持久化在 nodes.json，重启恢复（关闭状态保持隐藏）。
+- **可选插件热插拔**：待办 / 日程停用后不删除节点和 open 状态，舞台显示“没有可用的协议”占位；重新启用后重新挂载并恢复面板。`bundle-default` / `?legacy` 没有 stage 服务，保持 screen overlay 行为。
+- **验证**：69 文件 / 352 tests；`tsc -p tsconfig.check.json --noEmit`、`tsc -b`、Vite build 通过。真实 Chromium 1440×900 / 760×820：设置面板在 stage 内（0 overlay）、关闭 / 重开同 DOM、拖动 / 左停靠 / 收回；待办 / 日程面板可开关；待办插件停用显示占位、重装恢复；axe WCAG AA 0 violations；无 console error。
+- **仓库面板**：`apps/dev` 的 `registerVaultUi` 在 v2 下同样改为 surface 节点 `vaults-panel`（owner `vaults`，`{ kind, open }`），默认 box / order 66；关闭隐藏保留节点 / DOM，重开复用；`?legacy` 仍走浮层。353 tests；Chromium 1440 / 760 验证打开 / 关闭 / 重开同 DOM / 拖动 / 左停靠 / 收回与 axe 0 violations。
+- **AI / MCP 面板**：`ai-panel` / `ai-mcp-panel`（同一 owner `ai` 下按 node kind 路由到 `ai-panel` / `ai-mcp` protocol）。AI 默认 box 避开顶栏（x960/y64/480×760），MCP 默认 box 620×600；关闭保留节点 / DOM、重开同 DOM、插件停用占位 / 重装恢复。stage 增加 `isMounted`，未挂载舞台时面板回退 screen 浮层。354 tests；Chromium 1440 / 760 验证 AI / MCP 面板、热插拔与 axe 0 violations。
+- **边界**：PDF / 宏 / 导出等面板仍为模态浮层；工作台列表独立视图、多舞台 / 多 canvas 仍未做。
+
+### 导出预览节点化（2026-12-23）
+
+- `export-panel` 成为 surface 节点（owner `export-pdf` / protocol `export-panel` / order 72，默认 box x260/y64/920×760），数据 `{ kind, open, noteId }`；关闭隐藏保留节点 / DOM，重开复用外层面板 DOM，换笔记只更新内部预览与 `noteId`。
+- 插件停用保留节点并显示未解释占位；重装后按 `noteId` 重新读取笔记、重建预览并启用打印。打印 iframe 在 surface 模式下挂到舞台容器。
+- 验证：69 文件 / 355 tests；typecheck、tsc -b、Vite build 通过；Chromium 1440 / 760 导出面板在 stage（0 overlay）、关闭 / 重开同 DOM、停用占位 / 重装恢复，axe 0 violations。
+- **边界**：PDF / 宏面板仍为模态浮层；工作台列表独立视图、多舞台 / 多 canvas 仍未做。
+
+### PDF 文献库 / 阅读器节点化（2026-12-23）
+
+- `pdf-library-panel`（order 74，box 760×680）与 `pdf-viewer-panel`（order 76，box 1040×760，`{ kind, open, pdfId }`）成为 surface 节点；owner `pdf` 的协议路由按 kind 分流到 `pdf-library-panel` / `pdf-viewer-panel`。库关闭保留节点 / DOM、重开同 DOM；打开文献时库隐藏、阅读器显示；阅读器停用 / 刷新按 `pdfId` 重新读取并重建 iframe。
+- PDF 卡片 a11y role 由 button 改为 article，修复 workbench 卡片内连接端口按钮导致的 nested-interactive 与 label-content-name-mismatch。
+- 验证：69 文件 / 356 tests；typecheck、tsc -b、Vite build 通过；Chromium 1440 / 760 验证库 / 阅读器在 stage（0 overlay）、关闭 / 重开同 DOM、阅读器热插拔恢复与 axe 0 violations。
+- **边界**：宏面板仍为模态浮层；工作台列表独立视图、多舞台 / 多 canvas 仍未做。
+
+### 宏面板 / 宏编辑器节点化（2026-12-23）
+
+- `macro-panel`（order 78，box 620×640）与 `macro-editor-panel`（order 80，box 720×700，`{ kind, open, macroId }`）成为 surface 节点；owner `macro` 按 kind 与宏 / 命令节点分流。关闭保留节点 / DOM，主面板重开同 DOM；编辑器被 MacroPanel 复用，切换宏时更新 `macroId` 并重建步骤面板；插件停用保留两个节点并显示占位，重装时协议 mount 的 `attachEditorPanel` 重新创建编辑器。
+- 宏卡片 a11y role 由 button 改为 article，修复 workbench 连接端口导致的 nested-interactive 与 label-content-name-mismatch。
+- 验证：69 文件 / 357 tests；typecheck、tsc -b、Vite build 通过；Chromium 1440 / 760 验证宏面板 / 编辑器在 stage（0 overlay）、关闭 / 重开、编辑 / 热插拔恢复与 axe 0 violations。
+- **边界**：面板节点化完成；工作台列表独立视图、多舞台 / 多 canvas 仍未做。
+
+### 列表视图节点与收纳归 organize（2026-12-23）
+
+- workbench 同时拥有 `canvas` / `list` 两个 view node；`list` 数据固定存 `{ kind:'list', source: canvasId, active }`，旧 `view:'list'` 在启动迁移；`view()/setView()` 只更新 list 节点，canvas 不再保留 `view`。新增 `list` protocol（当前无 surface role）。
+- 收纳状态落到 organize 的 `organize-stow` 节点（`{ kind:'stow', items }`）；workbench 新增 `WorkbenchStowProvider`（stowed / action / drop / release），画布、列表、停靠栏按 provider 过滤和给动作，移除 `CanvasItem.hidden` 与 `setStowed/unstowAll`。organize 停用后 provider 清空、全部节点显示、stow 节点保留；重装恢复。
+- 列表行 a11y role 改 article，消除操作按钮嵌套交互。验证：69 文件 / 358 tests；typecheck、tsc -b、Vite build；Chromium 1440 / 760 验证 list 节点 / 视图切换 / stow 命令与动作 / organize 停用重装 / axe 0。
+- **边界**：多画布 / 多舞台、`list` 独立 stage surface、壳清理仍未做。
+
+### 多画布 / 多舞台节点实例（2026-12-23）
+
+- workbench：多 canvas 节点各存 items / camera / dock / active，独立 list 节点；新增 `canvases` / `createCanvas` / `setCanvas`。同一时间只渲染 active canvas，进入舞台的 canvas surface 用 `applies: active` 过滤。
+- stage：多 stage 节点各存 items / active；新增 `stages` / `createStage` / `setStage`，同一时间只挂载 active stage。`syncItems` 移除 applies 不再成立的 item，`render` 先卸载再挂载，修复换宿主时旧 destroy 收走新 DOM。
+- 验证：69 文件 / 361 tests；typecheck、tsc -b、Vite build；Chromium 1440 / 760 验证第二画布 / 第二舞台创建、切换、DOM 重新挂载与 axe 0。
+- **边界**：同时挂载多个舞台 / 画布（每个独立 DOM / 几何）、`list` 独立 stage surface、Phase 5 壳清理仍未做。
+
+### Phase 5 壳清理第一批（2026-12-23）
+
+- 帮助 / 命令面板 / 搜索浮层改走 `ctx.screen.overlay`，移除各自 backdrop、document Esc、遮罩点击与 body append；测试断言 `screen.overlays`。
+- v2 shell 不再有固定 `#topbar`：HTML 删除，legacy shell 自建，v2 顶栏只来自 toolbar surface。
+- 验证：69 文件 / 361 tests；typecheck、tsc -b、Vite build；Chromium 1440 / 760 验证浮层在 `.skein-screen`、无 `#topbar`、axe 0。
+- **边界**：markdown-view 对话框、label / entry popover、toolbar 更多菜单仍直接 body 挂载；workbench.mount / toolbar.mount 入口保留；同时挂载多舞台 / 画布、list 独立 stage surface 仍未做。
+
+### Phase 5 壳清理第二批（2026-12-23）
+
+- markdown-view 阅读 / 编辑对话框改走 `screen.overlay`；编辑器取消 / 保存 / 替换用 suppress 标记避免 onClose 误触发 onCancel。
+- label / entry 创建 popover 与 toolbar 更多菜单改挂 `screen.host()`，设置 pointer-events，不再直接 append body。
+- 源码直接 append body 仅剩 ghost / 测量元素与 screen 服务兜底 host。
+- 验证：69 文件 / 361 tests；typecheck、tsc -b、Vite build；Chromium 1440 / 760 验证 markdown 对话框、label / entry popover、toolbar 更多菜单在 `.skein-screen`，label popover axe 0。
+- **边界**：`workbench.mount` / `toolbar.mount` 内部 / 测试入口保留；同时挂载多舞台 / 画布、list 独立 stage surface 仍未做。
+
+### 目标收尾（2026-12-23）
+
+- 本轮 v2 迁移目标项已完成：状态栏 / 工具栏 surface、设置 / 待办 / 日程 / 仓库 / AI / MCP / 导出 / PDF / 宏 / 宏编辑器面板节点化、列表独立视图节点与 organize 收纳 provider、多画布 / 多舞台节点实例与 active 切换、Phase 5 壳与直接 body 浮层清理。
+- 后续可选增强：同时挂载多个舞台 / 画布（每个独立 DOM / 几何）、`list` 独立为 stage surface、内部 / 测试用 `workbench.mount` / `toolbar.mount` 入口清理。
+- 最终基线：69 文件 / 361 tests；typecheck、tsc -b、Vite build；真实 Chromium 1440×900 / 760×820，axe WCAG AA 0 violations，无 console error。

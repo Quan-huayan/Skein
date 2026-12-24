@@ -4,7 +4,7 @@ import type { MacroService } from '@skein/plugin-macro/service'
 import type { NodeProtocol, NodeProtocolRole } from '@skein/plugin-protocols'
 import type {} from '@skein/plugin-note'
 import type {} from '@skein/plugin-protocols'
-import { MacroPanel } from '@skein/plugin-macro/ui'
+import { MacroPanel, type PanelStage } from '@skein/plugin-macro/ui'
 import { MacroV2ServiceImpl, MACRO_OWNER, readCommandData, readMacroData } from './service.js'
 
 export { MACRO_FILE, MACRO_OWNER, MacroV2ServiceImpl, readCommandData, readMacroData } from './service.js'
@@ -125,6 +125,65 @@ const renderShortcut = (
   context.element.replaceChildren(element)
 }
 
+const MACRO_PANEL_PROTOCOL = 'macro-panel'
+const MACRO_EDITOR_PROTOCOL = 'macro-editor-panel'
+type MacroPanelKind = 'macro-panel' | 'macro-editor-panel' | null
+
+const macroPanelKind = (node: NodeRecord): MacroPanelKind => {
+  if (node.owner !== MACRO_OWNER) return null
+  if (node.data === null || typeof node.data !== 'object' || Array.isArray(node.data)) return null
+  const kind = (node.data as { kind?: unknown }).kind
+  return kind === 'macro-panel' || kind === 'macro-editor-panel' ? kind : null
+}
+
+const macroPanelSurfaceRole = (panel: MacroPanel): NodeProtocolRole => ({
+  surface: {
+    order: 78,
+    placement: { kind: 'box', x: 380, y: 80, w: 620, h: 640 },
+    capabilities: {
+      move: true,
+      resize: true,
+      dock: ['top', 'right', 'bottom', 'left'],
+      minW: 360,
+      minH: 300,
+    },
+    dragHandle: '.skein-macro-head',
+    applies: (node: NodeRecord) => macroPanelKind(node) === 'macro-panel',
+  },
+  a11y: () => ({ label: '宏' }),
+  mount: (node: NodeRecord, context: { element: HTMLElement }) => {
+    panel.attachPanel(context.element, node)
+    return {
+      focus: () => panel.focusPanel(),
+      destroy: () => panel.detachPanel(context.element),
+    }
+  },
+})
+
+const macroEditorSurfaceRole = (panel: MacroPanel): NodeProtocolRole => ({
+  surface: {
+    order: 80,
+    placement: { kind: 'box', x: 420, y: 90, w: 720, h: 700 },
+    capabilities: {
+      move: true,
+      resize: true,
+      dock: ['top', 'right', 'bottom', 'left'],
+      minW: 380,
+      minH: 320,
+    },
+    dragHandle: '.skein-macro-head',
+    applies: (node: NodeRecord) => macroPanelKind(node) === 'macro-editor-panel',
+  },
+  a11y: () => ({ label: '编辑宏' }),
+  mount: (node: NodeRecord, context: { element: HTMLElement }) => {
+    panel.attachEditorPanel(context.element, node)
+    return {
+      focus: () => panel.focusEditorPanel(),
+      destroy: () => panel.detachEditorPanel(context.element),
+    }
+  },
+})
+
 export const name = 'macro-v2'
 export const inject = ['storage', 'commands', 'screen', 'noteNodes', 'nodes', 'protocols']
 
@@ -133,6 +192,11 @@ export async function apply(ctx: Context): Promise<void> {
   const service = new MacroV2ServiceImpl(ctx, ctx.storage, ctx.commands, ctx.noteNodes, ctx.screen)
   await service.init()
   const panel = new MacroPanel(ctx, service, ctx.screen)
+  ctx.inject(['stage'], (sub) => {
+    const stage = (sub as unknown as { stage: PanelStage }).stage
+    panel.setSurfaceRuntime({ nodes: ctx.nodes, stage })
+    sub.effect(() => () => panel.setSurfaceRuntime(undefined))
+  })
 
   const protocol: NodeProtocol = {
     id: 'macro',
@@ -144,7 +208,7 @@ export async function apply(ctx: Context): Promise<void> {
         activate: (node) => service.runNode(node.id),
         a11y: (node) => ({
           label: `宏：${readMacroData(node)?.name ?? readCommandData(node)?.label ?? '宏节点'}`,
-          role: 'button',
+          role: 'article',
         }),
       },
       shortcut: {
@@ -162,13 +226,29 @@ export async function apply(ctx: Context): Promise<void> {
     ctx.protocols.registerOwner({
       id: MACRO_OWNER,
       resolve(node) {
-        return node.owner === MACRO_OWNER && (readMacroData(node) !== null || readCommandData(node) !== null)
-          ? 'macro'
-          : null
+        if (node.owner !== MACRO_OWNER) return null
+        const panelKind = macroPanelKind(node)
+        if (panelKind === 'macro-panel') return MACRO_PANEL_PROTOCOL
+        if (panelKind === 'macro-editor-panel') return MACRO_EDITOR_PROTOCOL
+        return readMacroData(node) !== null || readCommandData(node) !== null ? 'macro' : null
       },
     }),
   )
   ctx.effect(() => ctx.protocols.registerProtocol(MACRO_OWNER, protocol))
+  ctx.effect(() =>
+    ctx.protocols.registerProtocol(MACRO_OWNER, {
+      id: MACRO_PANEL_PROTOCOL,
+      label: '宏',
+      roles: { surface: macroPanelSurfaceRole(panel) },
+    }),
+  )
+  ctx.effect(() =>
+    ctx.protocols.registerProtocol(MACRO_OWNER, {
+      id: MACRO_EDITOR_PROTOCOL,
+      label: '编辑宏',
+      roles: { surface: macroEditorSurfaceRole(panel) },
+    }),
+  )
 
   ctx.effect(() =>
     ctx.commands.register({ plugin: 'macro', name: 'open' }, () => panel.open(), {
@@ -256,7 +336,7 @@ export async function apply(ctx: Context): Promise<void> {
     sub.effect(() => () => service.setWorkbench(undefined))
   })
   ctx.effect(() => () => {
-    panel.close()
+    panel.teardown()
     void service.dispose()
   })
 }

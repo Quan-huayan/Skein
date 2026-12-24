@@ -48,4 +48,14 @@ describe('markdown 预览渲染', () => {
     expect(root.querySelector('.skein-md-code')?.getAttribute('data-highlighted')).toBe('true')
     expect(root.querySelector('.skein-md-code code .hljs-keyword')).not.toBeNull()
   })
+
+  it('公式：多行 $$ 块与单行 $$...$$ 都输出 display 占位', () => {
+    const multiline = renderMarkdown('$$\na^2+b^2=c^2\n$$')
+    expect(multiline).toContain('class="skein-md-math skein-md-math-block"')
+    expect(multiline).toContain('data-display="true"')
+    const single = renderMarkdown('$$F=ma$$')
+    expect(single).toContain('class="skein-md-math skein-md-math-block"')
+    expect(single).toContain('data-display="true"')
+    expect(single).toContain('data-tex="F=ma"')
+  })
 })

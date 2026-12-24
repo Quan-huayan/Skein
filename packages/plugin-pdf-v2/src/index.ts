@@ -2,13 +2,20 @@ import type { NodeData, NodeRecord, Storage } from '@skein/protocol'
 import type { Context } from 'cordis'
 import type { PdfHost, PdfService } from '@skein/plugin-pdf/service'
 import { PdfServiceImpl } from '@skein/plugin-pdf/service'
-import { PdfLibrary, PdfViewer } from '@skein/plugin-pdf/ui'
+import {
+  PdfLibrary,
+  PdfViewer,
+  pdfPanelKind,
+  type PanelStage,
+} from '@skein/plugin-pdf/ui'
 import type { NodeProtocol, NodeProtocolRole } from '@skein/plugin-protocols'
 import type {} from '@skein/plugin-note'
 import type {} from '@skein/plugin-protocols'
 
 export const PDF_OWNER = 'pdf'
 export const PDF_PROTOCOL = 'pdf'
+const PDF_LIBRARY_PROTOCOL = 'pdf-library-panel'
+const PDF_VIEWER_PROTOCOL = 'pdf-viewer-panel'
 
 export interface PdfNodeData extends Record<string, unknown> {
   kind: 'pdf'
@@ -122,6 +129,54 @@ const renderRow = (service: PdfServiceImpl, node: NodeRecord, context: Parameter
   context.element.replaceChildren(element)
 }
 
+const pdfLibrarySurfaceRole = (library: PdfLibrary): NodeProtocolRole => ({
+  surface: {
+    order: 74,
+    placement: { kind: 'box', x: 340, y: 80, w: 760, h: 680 },
+    capabilities: {
+      move: true,
+      resize: true,
+      dock: ['top', 'right', 'bottom', 'left'],
+      minW: 360,
+      minH: 300,
+    },
+    dragHandle: '.skein-pdf-library-head',
+    applies: (node: NodeRecord) => pdfPanelKind(node) === 'pdf-library-panel',
+  },
+  a11y: () => ({ label: '文献库' }),
+  mount: (node: NodeRecord, context: { element: HTMLElement }) => {
+    library.attachPanel(context.element, node)
+    return {
+      focus: () => library.focusPanel(),
+      destroy: () => library.detachPanel(context.element),
+    }
+  },
+})
+
+const pdfViewerSurfaceRole = (viewer: PdfViewer): NodeProtocolRole => ({
+  surface: {
+    order: 76,
+    placement: { kind: 'box', x: 200, y: 64, w: 1040, h: 760 },
+    capabilities: {
+      move: true,
+      resize: true,
+      dock: ['top', 'right', 'bottom', 'left'],
+      minW: 400,
+      minH: 320,
+    },
+    dragHandle: '.skein-pdf-viewer-head',
+    applies: (node: NodeRecord) => pdfPanelKind(node) === 'pdf-viewer-panel',
+  },
+  a11y: () => ({ label: 'PDF 阅读器' }),
+  mount: (node: NodeRecord, context: { element: HTMLElement }) => {
+    viewer.attachPanel(context.element, node)
+    return {
+      focus: () => viewer.focusPanel(),
+      destroy: () => viewer.detachPanel(context.element),
+    }
+  },
+})
+
 export const name = 'pdf-v2'
 export const inject = ['storage', 'commands', 'screen', 'noteNodes', 'nodes', 'protocols']
 
@@ -173,6 +228,15 @@ export async function apply(ctx: Context): Promise<void> {
   await service.init()
   const viewer = new PdfViewer(service, ctx.screen, ctx.commands)
   const library = new PdfLibrary(ctx, service, viewer, ctx.screen, ctx.commands)
+  ctx.inject(['stage'], (sub) => {
+    const stage = (sub as unknown as { stage: PanelStage }).stage
+    viewer.setSurfaceRuntime({ nodes: ctx.nodes, stage })
+    library.setSurfaceRuntime({ nodes: ctx.nodes, stage })
+    sub.effect(() => () => {
+      viewer.setSurfaceRuntime(undefined)
+      library.setSurfaceRuntime(undefined)
+    })
+  })
 
   const protocol: NodeProtocol = {
     id: PDF_PROTOCOL,
@@ -185,7 +249,7 @@ export async function apply(ctx: Context): Promise<void> {
           const id = pdfNodeData(node)?.pdfId
           return id ? ctx.commands.run({ plugin: 'pdf', name: 'open', args: { id } }) : undefined
         },
-        a11y: (node) => ({ label: `文献：${service.get(pdfNodeData(node)?.pdfId ?? '')?.title ?? '缺失'}`, role: 'button' }),
+        a11y: (node) => ({ label: `文献：${service.get(pdfNodeData(node)?.pdfId ?? '')?.title ?? '缺失'}`, role: 'article' }),
       },
       shortcut: {
         measure: () => ({ w: 150, h: 34 }),
@@ -211,11 +275,32 @@ export async function apply(ctx: Context): Promise<void> {
     ctx.protocols.registerOwner({
       id: PDF_OWNER,
       resolve(node) {
-        return node.owner === PDF_OWNER && pdfNodeData(node) ? PDF_PROTOCOL : null
+        if (node.owner !== PDF_OWNER) return null
+        if (pdfNodeData(node)) return PDF_PROTOCOL
+        const kind = pdfPanelKind(node)
+        return kind === 'pdf-library-panel'
+          ? PDF_LIBRARY_PROTOCOL
+          : kind === 'pdf-viewer-panel'
+            ? PDF_VIEWER_PROTOCOL
+            : null
       },
     }),
   )
   ctx.effect(() => ctx.protocols.registerProtocol(PDF_OWNER, protocol))
+  ctx.effect(() =>
+    ctx.protocols.registerProtocol(PDF_OWNER, {
+      id: PDF_LIBRARY_PROTOCOL,
+      label: '文献库',
+      roles: { surface: pdfLibrarySurfaceRole(library) },
+    }),
+  )
+  ctx.effect(() =>
+    ctx.protocols.registerProtocol(PDF_OWNER, {
+      id: PDF_VIEWER_PROTOCOL,
+      label: 'PDF 阅读器',
+      roles: { surface: pdfViewerSurfaceRole(viewer) },
+    }),
+  )
 
   ctx.effect(() =>
     ctx.commands.register(
@@ -256,8 +341,8 @@ export async function apply(ctx: Context): Promise<void> {
     })
   })
   ctx.effect(() => () => {
-    viewer.close()
-    library.close()
+    viewer.teardown()
+    library.teardown()
     void service.dispose()
   })
 }

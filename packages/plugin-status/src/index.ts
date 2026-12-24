@@ -37,6 +37,8 @@ export interface StatusService {
   remove(): Promise<void>
   /** 让所有已挂载的状态项刷新一次。 */
   refresh(): void
+  /** v2 状态栏用：设置显隐；旧 status 插件由 settings 驱动，可不实现。 */
+  setVisible?(visible: boolean, notify?: boolean): void
 }
 
 declare module 'cordis' {

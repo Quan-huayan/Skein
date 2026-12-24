@@ -3,6 +3,7 @@ import { boot, type BootedApp } from '@skein/host'
 import { memoryFs, memoryStore } from '@skein/host/dev'
 import type { SkeinBundle } from '@skein/protocol'
 import commands from '@skein/plugin-commands-v2'
+import screen from '../../plugin-screen-v2/src/index.js'
 import palette from '../src/index.js'
 
 let app: BootedApp
@@ -12,6 +13,7 @@ const bundle: SkeinBundle = {
   name: 'command-palette-test',
   entries: [
     { plugin: commands, required: true },
+    { plugin: screen, required: true },
     { plugin: palette, required: true },
   ],
 }
@@ -47,6 +49,7 @@ async function waitFor(check: () => boolean, timeoutMs = 1000): Promise<void> {
 describe('v2 命令面板', () => {
   it('列出贡献命令，过滤并键盘运行', async () => {
     await app.ctx.commands.run({ plugin: 'commands', name: 'palette' })
+    expect(app.ctx.screen.overlays).toBe(1)
     const input = document.querySelector<HTMLInputElement>('.skein-command-palette-input')
     expect(input).not.toBeNull()
     await waitFor(() => document.querySelectorAll('.skein-command-palette-item').length >= 2)
@@ -59,16 +62,19 @@ describe('v2 命令面板', () => {
     input!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     await waitFor(() => ran === 1)
     expect(document.querySelector('.skein-command-palette-backdrop')).toBeNull()
+    expect(app.ctx.screen.overlays).toBe(0)
   })
 
   it('Ctrl/Cmd+Shift+P 打开，Esc 关闭，空搜索显示全部', async () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'P', ctrlKey: true, shiftKey: true, bubbles: true }))
     expect(document.querySelector('.skein-command-palette-backdrop')).not.toBeNull()
+    expect(app.ctx.screen.overlays).toBe(1)
     const input = document.querySelector<HTMLInputElement>('.skein-command-palette-input')!
     input.value = '不存在的命令'
     input.dispatchEvent(new Event('input', { bubbles: true }))
     expect(document.querySelector('.skein-command-palette-empty')?.textContent).toBe('没有匹配的命令。')
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     expect(document.querySelector('.skein-command-palette-backdrop')).toBeNull()
+    expect(app.ctx.screen.overlays).toBe(0)
   })
 })

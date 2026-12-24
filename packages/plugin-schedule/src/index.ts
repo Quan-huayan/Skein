@@ -1,6 +1,42 @@
 import { Service, type Context } from 'cordis'
-import type { Screen, ScreenOverlay, Storage } from '@skein/protocol'
+import type { NodeData, NodeId, NodeRecord, Screen, ScreenOverlay, Storage } from '@skein/protocol'
 import type {} from '@skein/plugin-status'
+
+const PANEL_OWNER = 'schedule'
+const PANEL_PROTOCOL = 'schedule'
+const PANEL_KIND = 'schedule-panel'
+const PANEL_ID = 'schedule-panel'
+
+interface PanelNodes {
+  get(id: NodeId): NodeRecord | null
+  list(owner: string): NodeRecord[]
+  spawn(owner: string, data: NodeData, options?: { id?: NodeId }): NodeRecord
+  update(id: NodeId, owner: string, data: NodeData): NodeRecord
+}
+
+interface PanelStage {
+  readonly isMounted: boolean
+  setSurfaceHidden(nodeId: NodeId, hidden: boolean): void
+  refresh(): void
+}
+
+interface PanelProtocols {
+  registerOwner(owner: { id: string; resolve(node: NodeRecord): string | null }): () => void
+  registerProtocol(owner: string, protocol: unknown): () => void
+}
+
+interface PanelRuntime {
+  nodes: PanelNodes
+  stage: PanelStage
+}
+
+const readPanelOpen = (record: NodeRecord | null | undefined): boolean | null => {
+  if (!record || record.owner !== PANEL_OWNER) return null
+  if (record.data === null || typeof record.data !== 'object' || Array.isArray(record.data)) return null
+  const data = record.data as { kind?: unknown; open?: unknown }
+  if (data.kind !== PANEL_KIND) return null
+  return data.open === true
+}
 
 export interface ScheduleEvent {
   id: string
@@ -47,8 +83,9 @@ const CSS = `
 .skein-schedule-backdrop { align-items: flex-start !important; padding-top: 9vh !important; }
 .skein-schedule-panel { width: min(600px, calc(100vw - 32px)); max-height: min(78vh, 700px); display: flex;
   flex-direction: column; overflow: hidden; color: var(--skein-text); background: var(--skein-bg-secondary);
-  border: 1px solid var(--skein-border-strong); border-radius: var(--skein-radius-l);
+  border: 1px solid var(--skein-border-strong); border-radius: var(--skein-radius-l); 
   box-shadow: var(--skein-shadow-3); font: var(--skein-ui-size)/1.45 var(--skein-font-ui); }
+.skein-stage-item .skein-schedule-panel { width: 100%; height: 100%; max-width: none; max-height: none; }
 .skein-schedule-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
   padding: 18px 20px 12px; }
 .skein-schedule-title { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
@@ -206,6 +243,10 @@ export class ScheduleServiceImpl extends Service implements ScheduleService {
   private events: ScheduleEvent[] = []
   private overlay: ScreenOverlay | null = null
   private panel: HTMLElement | null = null
+  private stage: PanelStage | null = null
+  private nodes: PanelNodes | null = null
+  private panelNodeId: NodeId | null = null
+  private openState = false
   private listEl: HTMLUListElement | null = null
   private countEl: HTMLElement | null = null
   private filter: 'upcoming' | 'all' = 'upcoming'
@@ -319,6 +360,10 @@ export class ScheduleServiceImpl extends Service implements ScheduleService {
   }
 
   open(): void {
+    if (this.stage?.isMounted && this.nodes) {
+      this.openSurface()
+      return
+    }
     if (this.panel) {
       this.panel.querySelector<HTMLInputElement>('.skein-schedule-title-input')?.focus()
       return
@@ -334,16 +379,30 @@ export class ScheduleServiceImpl extends Service implements ScheduleService {
           this.panel = null
           this.listEl = null
           this.countEl = null
+          this.openState = false
         }
       },
     })
     this.overlay = overlay
+    const panel = this.buildPanel()
+    overlay.element.append(panel)
+    this.openState = true
+    queueMicrotask(() => panel.querySelector<HTMLInputElement>('.skein-schedule-title-input')?.focus())
+  }
+
+  private buildPanel(): HTMLElement {
+    injectStyle()
     const panel = document.createElement('section')
     panel.className = 'skein-schedule-panel'
     panel.setAttribute('role', 'dialog')
     panel.setAttribute('aria-label', '日程')
     this.panel = panel
-    overlay.element.append(panel)
+    panel.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      this.close()
+    })
 
     const head = document.createElement('header')
     head.className = 'skein-schedule-head'
@@ -360,7 +419,7 @@ export class ScheduleServiceImpl extends Service implements ScheduleService {
     close.className = 'skein-schedule-close'
     close.textContent = '✕'
     close.setAttribute('aria-label', '关闭日程')
-    close.addEventListener('click', () => overlay.close())
+    close.addEventListener('click', () => this.close())
     head.append(heading, close)
 
     const form = document.createElement('form')
@@ -459,7 +518,109 @@ export class ScheduleServiceImpl extends Service implements ScheduleService {
 
     panel.append(head, form, filters, list, foot)
     setFilter(this.filter)
-    queueMicrotask(() => titleInput.focus())
+    return panel
+  }
+
+  private findPanelNode(): NodeRecord | null {
+    const nodes = this.nodes
+    if (!nodes) return null
+    for (const record of nodes.list(PANEL_OWNER)) {
+      if (readPanelOpen(record) !== null) return record
+    }
+    return null
+  }
+
+  private ensurePanelNode(open: boolean): NodeRecord | null {
+    const nodes = this.nodes
+    if (!nodes) return null
+    let record = this.panelNodeId ? nodes.get(this.panelNodeId) : null
+    if (!record || readPanelOpen(record) === null) record = this.findPanelNode()
+    if (!record) {
+      const id = nodes.get(PANEL_ID) ? undefined : PANEL_ID
+      record = nodes.spawn(
+        PANEL_OWNER,
+        { kind: PANEL_KIND, open } as NodeData,
+        id ? { id } : undefined,
+      )
+    } else if (readPanelOpen(record) !== open) {
+      record = nodes.update(record.id, PANEL_OWNER, { kind: PANEL_KIND, open } as NodeData)
+    }
+    this.panelNodeId = record.id
+    return record
+  }
+
+  private openSurface(): void {
+    const record = this.ensurePanelNode(true)
+    if (!record) return
+    this.openState = true
+    this.stage?.setSurfaceHidden(record.id, false)
+    this.stage?.refresh()
+    this.panel?.querySelector<HTMLInputElement>('.skein-schedule-title-input')?.focus()
+  }
+
+  private close(): void {
+    const overlay = this.overlay
+    if (overlay) {
+      this.overlay = null
+      overlay.close()
+      this.panel = null
+      this.listEl = null
+      this.countEl = null
+      this.openState = false
+      return
+    }
+    if (!this.stage) return
+    const id = this.panelNodeId
+    this.openState = false
+    if (!id) return
+    this.stage.setSurfaceHidden(id, true)
+    const nodes = this.nodes
+    const record = nodes?.get(id)
+    if (nodes && record && readPanelOpen(record) !== false) {
+      nodes.update(id, PANEL_OWNER, { kind: PANEL_KIND, open: false } as NodeData)
+    }
+  }
+
+  /** 舞台把日程面板挂进 surface 容器；关闭只隐藏，不销毁节点与 DOM。 */
+  attachPanel(host: HTMLElement, node: NodeRecord): void {
+    injectStyle()
+    const open = readPanelOpen(node)
+    if (open !== null) {
+      this.panelNodeId = node.id
+      this.openState = open
+    }
+    if (this.panel && this.panel.parentElement !== host) this.panel.remove()
+    if (!this.panel) this.panel = this.createPanel()
+    if (this.panel.parentElement !== host) host.append(this.panel)
+    this.renderList()
+    this.stage?.setSurfaceHidden(node.id, open !== true)
+  }
+
+  private createPanel(): HTMLElement {
+    return this.buildPanel()
+  }
+
+  detachPanel(host: HTMLElement): void {
+    if (this.panel?.parentElement !== host) return
+    this.panel.remove()
+    this.panel = null
+    this.listEl = null
+    this.countEl = null
+  }
+
+  focusPanel(): void {
+    this.panel?.querySelector<HTMLInputElement>('.skein-schedule-title-input')?.focus()
+  }
+
+  setSurfaceRuntime(runtime: PanelRuntime | undefined): void {
+    this.stage = runtime?.stage ?? null
+    this.nodes = runtime?.nodes ?? null
+    if (!this.nodes) return
+    const existing = this.findPanelNode()
+    if (!existing) return
+    this.panelNodeId = existing.id
+    this.openState = readPanelOpen(existing) === true
+    this.stage?.setSurfaceHidden(existing.id, !this.openState)
   }
 
   private renderList(): void {
@@ -530,12 +691,57 @@ export class ScheduleServiceImpl extends Service implements ScheduleService {
   }
 }
 
+const scheduleSurfaceRole = (service: ScheduleServiceImpl) => ({
+  surface: {
+    order: 64,
+    placement: { kind: 'box', x: 340, y: 110, w: 600, h: 600 },
+    capabilities: {
+      move: true,
+      resize: true,
+      dock: ['top', 'right', 'bottom', 'left'],
+      minW: 340,
+      minH: 280,
+    },
+    dragHandle: '.skein-schedule-head',
+    applies: (node: NodeRecord) => readPanelOpen(node) !== null,
+  },
+  a11y: () => ({ label: '日程' }),
+  mount: (node: NodeRecord, context: { element: HTMLElement }) => {
+    service.attachPanel(context.element, node)
+    return {
+      focus: () => service.focusPanel(),
+      destroy: () => service.detachPanel(context.element),
+    }
+  },
+})
+
 export const name = 'schedule'
 export const inject = ['storage', 'commands', 'screen']
 
 export async function apply(ctx: Context): Promise<void> {
   const service = new ScheduleServiceImpl(ctx, ctx.storage, ctx.screen)
   await service.init()
+
+  ctx.inject(['nodes', 'protocols', 'stage'], (sub) => {
+    const nodes = (sub as unknown as { nodes: PanelNodes }).nodes
+    const protocols = (sub as unknown as { protocols: PanelProtocols }).protocols
+    const stage = (sub as unknown as { stage: PanelStage }).stage
+    service.setSurfaceRuntime({ nodes, stage })
+    sub.effect(() =>
+      protocols.registerOwner({
+        id: PANEL_OWNER,
+        resolve: (node) => (readPanelOpen(node) !== null ? PANEL_PROTOCOL : null),
+      }),
+    )
+    sub.effect(() =>
+      protocols.registerProtocol(PANEL_OWNER, {
+        id: PANEL_PROTOCOL,
+        label: '日程',
+        roles: { surface: scheduleSurfaceRole(service) },
+      }),
+    )
+    sub.effect(() => () => service.setSurfaceRuntime(undefined))
+  })
 
   ctx.effect(() =>
     ctx.commands.register(

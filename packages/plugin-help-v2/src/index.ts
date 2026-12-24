@@ -1,4 +1,4 @@
-import type { CommandContributionEntry } from '@skein/protocol'
+import type { CommandContributionEntry, ScreenOverlay } from '@skein/protocol'
 import type { Context } from 'cordis'
 
 const STYLE_ID = 'skein-help-v2-style'
@@ -85,7 +85,7 @@ const tips: string[] = [
 ]
 
 class HelpPanel {
-  private overlay: HTMLElement | null = null
+  private overlay: ScreenOverlay | null = null
 
   constructor(private readonly ctx: Context) {}
 
@@ -93,8 +93,15 @@ class HelpPanel {
     if (typeof document === 'undefined') return
     injectStyle()
     if (this.overlay) return
-    const backdrop = document.createElement('div')
-    backdrop.className = 'skein-help-backdrop'
+    const overlay = this.ctx.screen.overlay({
+      label: '帮助',
+      className: 'skein-help-backdrop',
+      closeOnBackdrop: true,
+      onClose: () => {
+        if (this.overlay === overlay) this.overlay = null
+      },
+    })
+    this.overlay = overlay
     const panel = document.createElement('section')
     panel.className = 'skein-help'
     panel.setAttribute('role', 'dialog')
@@ -188,31 +195,14 @@ class HelpPanel {
 
     body.append(shortcutSection, tipSection, commandSection)
     panel.append(head, body, foot)
-    backdrop.append(panel)
-    document.body.appendChild(backdrop)
-    this.overlay = backdrop
-    panel.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        event.stopPropagation()
-        this.close()
-      }
-    })
-    backdrop.addEventListener('pointerdown', (event) => {
-      if (event.target === backdrop) this.close()
-    })
-    document.addEventListener('keydown', this.onDocumentKey)
+    overlay.element.append(panel)
     panel.focus()
   }
 
-  private readonly onDocumentKey = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape') this.close()
-  }
-
   close(): void {
-    this.overlay?.remove()
+    const overlay = this.overlay
     this.overlay = null
-    if (typeof document !== 'undefined') document.removeEventListener('keydown', this.onDocumentKey)
+    overlay?.close()
   }
 
   private commandRow(entry: CommandContributionEntry): HTMLElement {
@@ -248,7 +238,7 @@ class HelpPanel {
 }
 
 export const name = 'help'
-export const inject = ['commands']
+export const inject = ['commands', 'screen']
 
 export function apply(ctx: Context): void {
   injectStyle()

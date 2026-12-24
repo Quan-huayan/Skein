@@ -8,6 +8,7 @@ import note from '@skein/plugin-note'
 import markdownView from '@skein/plugin-markdown-view'
 import workbench from '@skein/plugin-workbench'
 import pointer from '@skein/plugin-pointer'
+import screen from '../../plugin-screen-v2/src/index.js'
 import block, { parseBlocks } from '../src/index.js'
 
 let app: BootedApp | null = null
@@ -17,6 +18,7 @@ const bundle: SkeinBundle = {
   entries: [
     { plugin: storage, isolate: 'fs', required: true },
     { plugin: protocols, required: true },
+    { plugin: screen, required: true },
     { plugin: markdownView, required: true },
     { plugin: note, required: true },
     { plugin: pointer, required: true },

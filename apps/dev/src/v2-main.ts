@@ -15,8 +15,6 @@ const intro = document.getElementById('intro')
 const hud = document.getElementById('hud')
 if (!stage) throw new Error('dev harness 缺 DOM')
 
-document.getElementById('topbar')?.remove()
-
 const introShouldSkip = (): boolean => {
   if (typeof window === 'undefined') return true
   if (navigator.webdriver) return true

@@ -309,6 +309,8 @@ export const MESSAGES_EN: Record<string, string> = {
   "没有日程": "No schedule",
   "取出收纳槽全部": "Take all out of the tray",
   "画布上可把卡片拖进左上角收纳槽；列表里可逐行收纳 / 取出。整理只改位置，不改内容。": "Drag cards into the top-left tray; in list view stow / take out per row. Arranging only changes positions, never content.",
+  "列表里可逐行收纳 / 取出；整理只改位置，不改内容。": "Stow / take out per row in list view; arranging only changes positions, never content.",
+  "切换画布 / 列表，整理画布与收纳槽": "Switch canvas / list, arrange canvas and tray",
   "点击目标节点完成连接 · Esc 取消": "Click a target node to connect · Esc to cancel",
   "连接到一个节点": "Connect to a node",
   "编辑连接短语": "Edit connector",

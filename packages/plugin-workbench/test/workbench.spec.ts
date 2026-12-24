@@ -10,14 +10,42 @@ import label from '@skein/plugin-label'
 import entry from '@skein/plugin-entry-v2'
 import workbench from '../src/index.js'
 import pointer from '@skein/plugin-pointer'
+import screen from '../../plugin-screen-v2/src/index.js'
 
 let app: BootedApp
+const stowIds = new Set<string>()
+const stowProvider = {
+  stowed: () => [...stowIds],
+  action: (nodeId: string) => {
+    const stowed = stowIds.has(nodeId)
+    return {
+      label: stowed ? '取出' : '收纳',
+      title: stowed ? '从收纳槽取回画布' : '收进左上角收纳槽',
+      run: () => {
+        if (stowed) stowIds.delete(nodeId)
+        else stowIds.add(nodeId)
+        app.ctx.workbench.refresh()
+      },
+    }
+  },
+  drop: (nodeId: string) => {
+    stowIds.add(nodeId)
+    app.ctx.workbench.refresh()
+    return true
+  },
+  release: (nodeId: string) => {
+    stowIds.delete(nodeId)
+    app.ctx.workbench.refresh()
+    return true
+  },
+}
 
 const bundle: SkeinBundle = {
   name: 'workbench-test',
   entries: [
     { plugin: storage, isolate: 'fs', required: true },
     { plugin: protocols, required: true },
+    { plugin: screen, required: true },
     { plugin: markdownView, required: true },
     { plugin: note, required: true },
     { plugin: label, required: true },
@@ -29,6 +57,7 @@ const bundle: SkeinBundle = {
 
 beforeAll(async () => {
   app = await boot({ host: { fs: memoryFs({}), store: memoryStore() }, bundle })
+  app.ctx.workbench.setStowProvider(stowProvider)
 })
 
 afterAll(async () => {
@@ -56,6 +85,51 @@ describe('v2 workbench', () => {
     expect(record).not.toHaveProperty('placement')
     expect(record).not.toHaveProperty('children')
     expect(app.ctx.protocols.resolve(view!)?.id).toBe('canvas')
+  })
+
+  it('列表是独立的 workbench view 节点；canvas 不再写回 view 字段', () => {
+    const canvas = app.ctx.nodes.get(app.ctx.workbench.viewId)!
+    expect((canvas.data as Record<string, unknown>).view).toBeUndefined()
+    const list = app.ctx.nodes.get(app.ctx.workbench.listViewId)!
+    expect(list.owner).toBe('workbench')
+    expect(list.data).toMatchObject({ kind: 'list', source: app.ctx.workbench.viewId })
+    expect(app.ctx.protocols.resolve(list)?.id).toBe('list')
+    expect(app.ctx.workbench.view()).toBe('canvas')
+    app.ctx.workbench.setView('list')
+    expect(app.ctx.workbench.view()).toBe('list')
+    expect(app.ctx.nodes.get(app.ctx.workbench.listViewId)?.data).toMatchObject({ active: true })
+    expect((app.ctx.nodes.get(app.ctx.workbench.viewId)?.data as Record<string, unknown>).view).toBeUndefined()
+    app.ctx.workbench.setView('canvas')
+    expect(app.ctx.workbench.view()).toBe('canvas')
+    expect(app.ctx.nodes.get(app.ctx.workbench.listViewId)?.data).toMatchObject({ active: false, kind: 'list' })
+  })
+
+  it('多画布：每个 canvas 有独立 items / camera / list 节点，setCanvas 切换 active', () => {
+    const workbench = app.ctx.workbench
+    const first = workbench.viewId
+    const second = workbench.createCanvas()
+    expect(workbench.canvases()).toEqual(expect.arrayContaining([first, second]))
+    expect(workbench.viewId).toBe(first)
+    const a = app.ctx.labels.create('画布一节点')
+    workbench.place(a.id, { x: 10, y: 20 })
+    expect(workbench.setCanvas(second)).toBe(true)
+    expect(workbench.viewId).toBe(second)
+    expect(workbench.items()).toEqual([])
+    const b = app.ctx.labels.create('画布二节点')
+    workbench.place(b.id, { x: 30, y: 40 })
+    expect(workbench.items().map((item) => item.node)).toEqual([b.id])
+    workbench.setView('list')
+    const secondList = workbench.listViewId
+    expect(app.ctx.nodes.get(secondList)?.data).toMatchObject({ kind: 'list', source: second, active: true })
+
+    expect(workbench.setCanvas(first)).toBe(true)
+    expect(workbench.viewId).toBe(first)
+    expect(workbench.items().map((item) => item.node)).toContain(a.id)
+    expect(workbench.items().map((item) => item.node)).not.toContain(b.id)
+    expect(app.ctx.nodes.get(first)?.data).toMatchObject({ active: true })
+    expect(app.ctx.nodes.get(second)?.data).toMatchObject({ active: false })
+    expect(workbench.listViewId).not.toBe(secondList)
+    workbench.setView('canvas')
   })
 
   it('workbench 用协议 role 渲染标签节点', () => {
@@ -182,7 +256,7 @@ describe('v2 workbench', () => {
     host.remove()
   })
 
-  it('列表视图用 row role 投影；停靠 / 取出只改 view 数据', async () => {
+  it('列表视图用 row role 投影；收纳动作与状态由 provider 提供', async () => {
     const a = app.ctx.labels.create('列表一')
     const b = app.ctx.labels.create('列表二')
     app.ctx.workbench.place(a.id, { x: 20, y: 20 })
@@ -194,14 +268,14 @@ describe('v2 workbench', () => {
     expect(host.querySelector<HTMLElement>('.skein-workbench-list')?.hidden).toBe(false)
     const row = host.querySelector<HTMLElement>(`.skein-workbench-list-row[data-node-id="${a.id}"]`)
     expect(row).not.toBeNull()
-    expect(row?.querySelector('.skein-workbench-list-action')?.textContent).toBe('停靠')
+    expect(row?.querySelector('.skein-workbench-list-action')?.textContent).toBe('收纳')
     row?.querySelector<HTMLButtonElement>('.skein-workbench-list-action')?.click()
-    await waitFor(() => app.ctx.workbench.items().find((item) => item.node === a.id)?.hidden === true)
+    await waitFor(() => app.ctx.workbench.stowed().includes(a.id))
     const stowed = host.querySelector<HTMLElement>(`.skein-workbench-list-row[data-node-id="${a.id}"]`)
     expect(stowed?.querySelector('.skein-workbench-list-action')?.textContent).toBe('取出')
-    expect(host.textContent).toContain('停靠栏')
+    expect(host.textContent).toContain('收纳槽')
     stowed?.querySelector<HTMLButtonElement>('.skein-workbench-list-action')?.click()
-    await waitFor(() => app.ctx.workbench.items().find((item) => item.node === a.id)?.hidden !== true)
+    await waitFor(() => !app.ctx.workbench.stowed().includes(a.id))
     app.ctx.workbench.setView('canvas')
     app.ctx.workbench.unmount()
     host.remove()
@@ -298,19 +372,41 @@ describe('v2 workbench', () => {
     expect(app.ctx.workbench.items().some((item) => item.node === another.id)).toBe(true)
   })
 
-  it('停靠栏列出收纳的节点并随取出消失', async () => {
+  it('停靠栏列出停靠的节点并随取出消失', async () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     app.ctx.workbench.mount(host)
     const label = app.ctx.labels.create('停靠项')
     app.ctx.workbench.place(label.id)
-    app.ctx.workbench.setStowed(label.id, true)
+    expect(app.ctx.workbench.dropIntoDock(label.id)).toBe(true)
     await waitFor(() => host.querySelector('.skein-workbench-dock-chip')?.textContent?.includes('停靠项') === true)
     expect(host.querySelector('.skein-workbench-dock')?.textContent).toContain('把卡片拖到这里')
-    app.ctx.workbench.setStowed(label.id, false)
+    expect(app.ctx.workbench.releaseFromDock(label.id)).toBe(true)
     await waitFor(() => host.querySelector('.skein-workbench-dock-chip') === null)
     app.ctx.workbench.unmount()
     host.remove()
+  })
+
+  it('停靠栏属于 workbench 核心，停靠不依赖收纳 provider', async () => {
+    app.ctx.workbench.setStowProvider(undefined)
+    try {
+      const host = document.createElement('div')
+      document.body.appendChild(host)
+      app.ctx.workbench.mount(host)
+      const label = app.ctx.labels.create('无收纳插件也能停靠')
+      app.ctx.workbench.place(label.id)
+      expect(app.ctx.workbench.dropIntoDock(label.id)).toBe(true)
+      expect(app.ctx.workbench.docked()).toContain(label.id)
+      expect(app.ctx.workbench.stowed()).not.toContain(label.id)
+      await waitFor(
+        () => host.querySelector('.skein-workbench-dock-chip')?.textContent?.includes('无收纳插件也能停靠') === true,
+      )
+      expect(app.ctx.workbench.releaseFromDock(label.id)).toBe(true)
+      app.ctx.workbench.unmount()
+      host.remove()
+    } finally {
+      app.ctx.workbench.setStowProvider(stowProvider)
+    }
   })
 
   it('dropAt 把从工具栏拖来的节点放进停靠栏并隐藏', async () => {
@@ -332,8 +428,13 @@ describe('v2 workbench', () => {
     const label = app.ctx.labels.create('拖入停靠栏')
     expect(app.ctx.workbench.items().some((item) => item.node === label.id)).toBe(false)
     expect(app.ctx.workbench.dropAt(label.id, 100, 25)).toBe(true)
-    expect(app.ctx.workbench.items().find((item) => item.node === label.id)?.hidden).toBe(true)
-    await waitFor(() => host.querySelector('.skein-workbench-dock-chip')?.textContent?.includes('拖入停靠栏') === true)
+    expect(app.ctx.workbench.docked().includes(label.id)).toBe(true)
+    expect(app.ctx.workbench.stowed().includes(label.id)).toBe(false)
+    await waitFor(
+      () =>
+        host.querySelector(`.skein-workbench-dock-chip[data-node-id="${label.id}"]`)?.textContent?.includes('拖入停靠栏') ===
+        true,
+    )
     app.ctx.workbench.unmount()
     host.remove()
   })
@@ -389,7 +490,7 @@ describe('v2 workbench', () => {
     app.ctx.workbench.place(b.id, { x: 320, y: 100 })
     const selector = `.skein-workbench-edge[data-from="${a.id}"][data-to="${b.id}"]`
     await waitFor(() => host.querySelector(selector) !== null)
-    app.ctx.workbench.setStowed(b.id, true)
+    expect(app.ctx.workbench.dropIntoDock(b.id)).toBe(true)
     await waitFor(() => host.querySelector('.skein-workbench-dock-chip') !== null)
     expect(host.querySelector(selector)).not.toBeNull()
     app.ctx.workbench.unmount()
@@ -514,7 +615,7 @@ describe('v2 workbench', () => {
     app.ctx.workbench.mount(host)
     app.ctx.workbench.place(a.id, { x: 100, y: 100 })
     app.ctx.workbench.place(b.id, { x: 500, y: 100 })
-    app.ctx.workbench.setStowed(b.id, true)
+    expect(app.ctx.workbench.dropIntoDock(b.id)).toBe(true)
     const selector = `.skein-workbench-edge[data-from="${a.id}"][data-to="${b.id}"]`
     await waitFor(() => host.querySelector(selector) !== null)
     const camera = (app.ctx.nodes.get(app.ctx.workbench.viewId)?.data as { camera?: { x: number; y: number; zoom: number } }).camera ?? { x: 0, y: 0, zoom: 1 }
@@ -533,5 +634,92 @@ describe('v2 workbench', () => {
     HTMLElement.prototype.getBoundingClientRect = originalRect
     app.ctx.nodes.remove(a.id, owner)
     app.ctx.nodes.remove(b.id, owner)
+  })
+
+  it('停靠栏裁掉的 chip 不画悬空连线；部分可见时端点贴可见边缘', async () => {
+    const owner = 'dock-clip-probe'
+    const connectionsOf = (node: { id: string; data: unknown }) => {
+      const links = (node.data as { links?: unknown }).links
+      if (!Array.isArray(links)) return []
+      return links.filter((to): to is string => typeof to === 'string').map((to) => ({ from: node.id, to }))
+    }
+    app.ctx.protocols.registerOwner({
+      id: owner,
+      resolve: (node) => (node.owner === owner ? owner : null),
+    })
+    app.ctx.protocols.registerProtocol(owner, {
+      id: owner,
+      roles: {
+        card: {
+          measure: () => ({ w: 120, h: 40 }),
+          render: (node, context) => {
+            context.element.textContent = node.id
+          },
+          connections: connectionsOf,
+        },
+        shortcut: {
+          measure: () => ({ w: 100, h: 34 }),
+          render: (node, context) => {
+            context.element.textContent = node.id
+          },
+        },
+      },
+    })
+    const a = app.ctx.nodes.spawn(owner, { links: [] })
+    const b = app.ctx.nodes.spawn(owner, { links: [] })
+    app.ctx.nodes.update(a.id, owner, { links: [b.id] })
+    const originalRect = HTMLElement.prototype.getBoundingClientRect
+    const rect = (left: number, top: number, width: number, height: number): DOMRect =>
+      ({ x: left, y: top, left, top, right: left + width, bottom: top + height, width, height, toJSON: () => ({}) }) as DOMRect
+    const viewport = { left: 0, top: 0, width: 150, height: 56 }
+    let chip = { left: 60, top: 11, width: 100, height: 34 }
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      if (this.classList.contains('skein-workbench-dock-list')) return rect(viewport.left, viewport.top, viewport.width, viewport.height)
+      if (this.classList.contains('skein-workbench-dock-chip')) return rect(chip.left, chip.top, chip.width, chip.height)
+      return originalRect.call(this)
+    }
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    app.ctx.workbench.mount(host)
+    app.ctx.workbench.place(a.id, { x: 500, y: 100 })
+    app.ctx.workbench.place(b.id, { x: 320, y: 100 })
+    expect(app.ctx.workbench.dropIntoDock(b.id)).toBe(true)
+    const selector = `.skein-workbench-edge[data-from="${a.id}"][data-to="${b.id}"]`
+    await waitFor(() => host.querySelector(selector) !== null)
+    const camera = (app.ctx.nodes.get(app.ctx.workbench.viewId)?.data as { camera?: { x: number; y: number; zoom: number } }).camera ?? { x: 0, y: 0, zoom: 1 }
+    // chip 右半截被停靠栏裁掉：端点落在可见的右缘，而不是栏外。
+    const numbers = (host.querySelector(selector)?.getAttribute('d') ?? '').match(/-?\d+(?:\.\d+)?/g) ?? []
+    expect(Number(numbers.at(-2))).toBeCloseTo((viewport.left + viewport.width - camera.x) / camera.zoom, 3)
+    expect(Number(numbers.at(-1))).toBeCloseTo((chip.top + chip.height / 2 - camera.y) / camera.zoom, 3)
+    chip = { ...chip, left: 200 }
+    app.ctx.workbench.refreshEdges()
+    expect(host.querySelector(selector)).toBeNull()
+    // 横向滚动后 chip 回到可见区，滚动本身也要触发重画。
+    chip = { ...chip, left: 20 }
+    host.querySelector('.skein-workbench-dock-list')!.dispatchEvent(new Event('scroll'))
+    expect(host.querySelector(selector)).not.toBeNull()
+
+    app.ctx.workbench.unmount()
+    host.remove()
+    HTMLElement.prototype.getBoundingClientRect = originalRect
+    app.ctx.nodes.remove(a.id, owner)
+    app.ctx.nodes.remove(b.id, owner)
+  })
+
+  it('停靠栏变高后 chip 换行铺开，超出高度时滚动而不是只剩中间一条', () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    app.ctx.workbench.mount(host)
+    app.ctx.workbench.setDock({ h: 600 })
+    const list = host.querySelector<HTMLElement>('.skein-workbench-dock-list')!
+    const style = getComputedStyle(list)
+    expect(style.flexWrap).toBe('wrap')
+    expect(style.alignContent).toBe('flex-start')
+    expect(style.maxHeight).toBe('100%')
+    expect(style.overflow).toBe('auto')
+    expect(app.ctx.workbench.dock().h).toBe(600)
+    app.ctx.workbench.setDock({ h: 56 })
+    app.ctx.workbench.unmount()
+    host.remove()
   })
 })

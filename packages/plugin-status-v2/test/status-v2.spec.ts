@@ -8,9 +8,12 @@ import protocols from '@skein/plugin-protocols'
 import screen from '@skein/plugin-screen-v2'
 import todos from '@skein/plugin-todos'
 import schedule from '@skein/plugin-schedule'
+import pointer from '@skein/plugin-pointer'
+import stagePlugin from '@skein/plugin-stage'
 import status from '../src/index.js'
 
 let app: BootedApp | null = null
+let host: HTMLElement | null = null
 
 const bundle: SkeinBundle = {
   name: 'status-v2-test',
@@ -18,7 +21,9 @@ const bundle: SkeinBundle = {
     { plugin: storage, isolate: 'fs', required: true },
     { plugin: commands, required: true },
     { plugin: protocols, required: true },
+    { plugin: pointer, required: true },
     { plugin: screen, required: true },
+    { plugin: stagePlugin, required: true },
     { plugin: status, required: true },
     { plugin: todos, required: false },
     { plugin: schedule, required: false },
@@ -34,65 +39,103 @@ async function waitFor(check: () => boolean, timeoutMs = 1500): Promise<void> {
 }
 
 afterEach(async () => {
+  app?.ctx.stage?.unmount()
+  host?.remove()
+  host = null
   document.querySelectorAll('.skein-screen').forEach((element) => element.remove())
   await app?.dispose()
   app = null
 })
 
+async function bootStage(): Promise<BootedApp> {
+  const booted = await boot({ host: { fs: memoryFs({}), store: memoryStore() }, bundle })
+  app = booted
+  host = document.createElement('div')
+  Object.defineProperty(host, 'clientWidth', { configurable: true, value: 1280 })
+  Object.defineProperty(host, 'clientHeight', { configurable: true, value: 800 })
+  document.body.append(host)
+  app.ctx.stage.mount(host)
+  return booted
+}
+
 describe('v2 状态栏', () => {
   it('待办 / 日程通过 status 贡献出现在底部状态栏', async () => {
-    app = await boot({ host: { fs: memoryFs({}), store: memoryStore() }, bundle })
+    const ctx = (await bootStage()).ctx
     await waitFor(() => document.querySelectorAll('.v2-statusbar .skein-status-chip').length >= 2)
     const bar = document.querySelector('.v2-statusbar')
     expect(bar).not.toBeNull()
     expect(bar?.textContent).toContain('待办')
     expect(bar?.textContent).toContain('日程')
-    expect(app.ctx.status.contributions().map((contribution) => contribution.id)).toEqual(
+    expect(ctx.status.contributions().map((contribution) => contribution.id)).toEqual(
       expect.arrayContaining(['todos', 'schedule']),
     )
-    expect(app.ctx.nodes.list('status').some((node) => (node.data as { kind?: string }).kind === 'statusbar')).toBe(true)
-    expect(app.ctx.nodes.get('status-todos')?.data).toMatchObject({ kind: 'status-item', contributionId: 'todos' })
-    expect(app.ctx.nodes.get('status-schedule')?.data).toMatchObject({ kind: 'status-item', contributionId: 'schedule' })
-    expect((app.ctx.nodes.get('statusbar-main')?.data as { items?: string[] }).items).toEqual(
+    expect(ctx.nodes.list('status').some((node) => (node.data as { kind?: string }).kind === 'statusbar')).toBe(true)
+    expect(ctx.nodes.get('status-todos')?.data).toMatchObject({ kind: 'status-item', contributionId: 'todos' })
+    expect(ctx.nodes.get('status-schedule')?.data).toMatchObject({ kind: 'status-item', contributionId: 'schedule' })
+    expect((ctx.nodes.get('statusbar-main')?.data as { items?: string[] }).items).toEqual(
       expect.arrayContaining(['status-todos', 'status-schedule']),
     )
+    // 状态栏作为 stage 表面挂载：stage 持有 wrapper，插件持有内部 DOM。
+    const wrapper = document.querySelector<HTMLElement>('.skein-stage-item[data-node-id="statusbar-main"]')
+    expect(wrapper).not.toBeNull()
+    expect(wrapper?.querySelector('.v2-statusbar')).toBe(bar)
+    expect(ctx.stage.items().find((item) => item.node === 'statusbar-main')?.placement).toEqual({
+      kind: 'dock',
+      edge: 'bottom',
+      size: 30,
+    })
   })
 
   it('贡献可注册 / 刷新 / 移除；remove 与 ensure 可重建状态栏', async () => {
-    app = await boot({ host: { fs: memoryFs({}), store: memoryStore() }, bundle })
+    const ctx = (await bootStage()).ctx
     await waitFor(() => document.querySelector('.v2-statusbar') !== null)
     const element = document.createElement('button')
     element.className = 'skein-status-chip'
     element.textContent = '自定义'
     const update = vi.fn()
     const dispose = vi.fn()
-    const unregister = app.ctx.status.register({
+    const unregister = ctx.status.register({
       id: 'custom',
       order: 1,
       render: () => ({ element, update, dispose }),
     })
     await waitFor(() => document.querySelector('.v2-statusbar')?.textContent?.includes('自定义') === true)
-    expect(app.ctx.nodes.get('status-custom')?.data).toMatchObject({ kind: 'status-item', contributionId: 'custom' })
+    expect(ctx.nodes.get('status-custom')?.data).toMatchObject({ kind: 'status-item', contributionId: 'custom' })
     expect(update).toHaveBeenCalled()
-    app.ctx.status.refresh()
+    ctx.status.refresh()
     expect(update.mock.calls.length).toBeGreaterThan(1)
     unregister()
     expect(element.isConnected).toBe(false)
     expect(dispose).toHaveBeenCalled()
-    expect(app.ctx.nodes.get('status-custom')).toBeNull()
+    expect(ctx.nodes.get('status-custom')).toBeNull()
 
-    await app.ctx.status.remove()
-    expect(document.querySelector('.v2-statusbar')).toBeNull()
-    expect(app.ctx.nodes.list('status').some((node) => (node.data as { kind?: string }).kind === 'statusbar')).toBe(false)
-    expect(app.ctx.nodes.list('status').some((node) => (node.data as { kind?: string }).kind === 'status-item')).toBe(false)
-    await app.ctx.status.ensure(true)
-    expect(document.querySelector('.v2-statusbar')).not.toBeNull()
-    expect(app.ctx.nodes.list('status').some((node) => (node.data as { kind?: string }).kind === 'statusbar')).toBe(true)
-    expect(app.ctx.nodes.list('status').some((node) => (node.data as { kind?: string }).kind === 'status-item')).toBe(true)
-    expect(app.ctx.nodes.get('status-todos')?.data).toMatchObject({ kind: 'status-item', contributionId: 'todos' })
-    expect(app.ctx.nodes.get('status-schedule')?.data).toMatchObject({ kind: 'status-item', contributionId: 'schedule' })
-    expect((app.ctx.nodes.get('statusbar-main')?.data as { items?: string[] }).items).toEqual(
+    await ctx.status.remove()
+    await waitFor(() => document.querySelector('.v2-statusbar') === null)
+    await waitFor(() => ctx.stage.items().every((item) => item.node !== 'statusbar-main'))
+    expect(ctx.nodes.list('status').some((node) => (node.data as { kind?: string }).kind === 'statusbar')).toBe(false)
+    expect(ctx.nodes.list('status').some((node) => (node.data as { kind?: string }).kind === 'status-item')).toBe(false)
+    await ctx.status.ensure(true)
+    await waitFor(() => document.querySelector('.v2-statusbar') !== null)
+    expect(ctx.nodes.list('status').some((node) => (node.data as { kind?: string }).kind === 'statusbar')).toBe(true)
+    expect(ctx.nodes.list('status').some((node) => (node.data as { kind?: string }).kind === 'status-item')).toBe(true)
+    expect(ctx.nodes.get('status-todos')?.data).toMatchObject({ kind: 'status-item', contributionId: 'todos' })
+    expect(ctx.nodes.get('status-schedule')?.data).toMatchObject({ kind: 'status-item', contributionId: 'schedule' })
+    expect((ctx.nodes.get('statusbar-main')?.data as { items?: string[] }).items).toEqual(
       expect.arrayContaining(['status-todos', 'status-schedule']),
     )
+  })
+
+  it('隐藏状态栏通过舞台表面隐藏，不卸载节点、不重建 DOM', async () => {
+    const ctx = (await bootStage()).ctx
+    await waitFor(() => document.querySelector('.v2-statusbar') !== null)
+    const bar = document.querySelector<HTMLElement>('.v2-statusbar')!
+    const wrapper = document.querySelector<HTMLElement>('.skein-stage-item[data-node-id="statusbar-main"]')!
+    ctx.status.setVisible?.(false)
+    await waitFor(() => wrapper.hidden === true)
+    expect(bar.hidden).toBe(true)
+    ctx.status.setVisible?.(true)
+    await waitFor(() => wrapper.hidden === false)
+    expect(document.querySelector('.v2-statusbar')).toBe(bar)
+    expect(ctx.nodes.get('statusbar-main')).not.toBeNull()
   })
 })

@@ -5,6 +5,7 @@ import type { SkeinBundle } from '@skein/protocol'
 import protocols from '@skein/plugin-protocols'
 import storage from '@skein/plugin-storage-fs'
 import markdownView from '@skein/plugin-markdown-view'
+import screen from '../../plugin-screen-v2/src/index.js'
 import note from '../src/index.js'
 
 let app: BootedApp
@@ -14,6 +15,7 @@ const bundle: SkeinBundle = {
   entries: [
     { plugin: storage, isolate: 'fs', required: true },
     { plugin: protocols, required: true },
+    { plugin: screen, required: true },
     { plugin: markdownView, required: true },
     { plugin: note, required: true },
   ],

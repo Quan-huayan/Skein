@@ -285,6 +285,21 @@ md.block.ruler.before('fence', 'skein-math-block', (state, startLine, endLine, s
   const start = (state.bMarks[startLine] ?? 0) + (state.tShift[startLine] ?? 0)
   const max = state.eMarks[startLine] ?? 0
   if (start + 1 >= max || state.src.slice(start, start + 2) !== '$$') return false
+  // 单行 $$...$$：内容与闭合都在同一行时也要走块级公式，
+  // 否则内联规则会把它拆成「$ + 行内公式 + $」。
+  const firstLine = state.src.slice(start + 2, max)
+  const inlineClose = firstLine.indexOf('$$')
+  if (inlineClose >= 0) {
+    if (firstLine.slice(inlineClose + 2).trim() !== '') return false
+    const content = firstLine.slice(0, inlineClose).trim()
+    if (!content) return false
+    if (silent) return true
+    const token = state.push('math_block', 'div', 0)
+    token.content = content
+    token.map = [startLine, startLine + 1]
+    state.line = startLine + 1
+    return true
+  }
   let next = startLine
   let end = -1
   while (next < endLine) {

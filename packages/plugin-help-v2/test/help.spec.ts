@@ -3,6 +3,7 @@ import { boot, type BootedApp } from '@skein/host'
 import { memoryFs, memoryStore } from '@skein/host/dev'
 import type { SkeinBundle } from '@skein/protocol'
 import commands from '@skein/plugin-commands-v2'
+import screen from '../../plugin-screen-v2/src/index.js'
 import help from '../src/index.js'
 
 let app: BootedApp
@@ -12,6 +13,7 @@ const bundle: SkeinBundle = {
   name: 'help-test',
   entries: [
     { plugin: commands, required: true },
+    { plugin: screen, required: true },
     { plugin: help, required: true },
   ],
 }
@@ -47,6 +49,7 @@ async function waitFor(check: () => boolean, timeoutMs = 1000): Promise<void> {
 describe('v2 帮助插件', () => {
   it('打开帮助面板：快捷键、画布手势、当前命令与重新加载入口', async () => {
     await app.ctx.commands.run({ plugin: 'help', name: 'open' })
+    expect(app.ctx.screen.overlays).toBe(1)
     const panel = document.querySelector('.skein-help')
     expect(panel).not.toBeNull()
     expect(panel?.textContent).toContain('快捷键')
@@ -61,6 +64,7 @@ describe('v2 帮助插件', () => {
     row?.querySelector<HTMLButtonElement>('.skein-help-command-run')?.click()
     await waitFor(() => ran === 1)
     expect(document.querySelector('.skein-help-backdrop')).toBeNull()
+    expect(app.ctx.screen.overlays).toBe(0)
   })
 
   it('帮助 / 重新加载命令已注册，帮助命令进入顶栏贡献', () => {

@@ -54,6 +54,13 @@ const STYLE_ID = 'skein-toolbar-v2-style'
 const CSS = `
 .skein-stage-item .topbar { position: relative; top: auto; right: auto; left: auto; bottom: auto; max-width: 100%; }
 .skein-stage-item[data-fit-width="true"] .topbar { max-width: none; }
+.skein-stage-item[data-placement="box"] .topbar, .skein-stage-item[data-dock] .topbar {
+  width: 100%; height: 100%; max-width: none; box-sizing: border-box; }
+.skein-stage-item[data-dock="left"] .topbar, .skein-stage-item[data-dock="right"] .topbar {
+  flex-direction: column; align-items: stretch; justify-content: flex-start; padding: 34px 4px 4px;
+  overflow-x: hidden; overflow-y: auto; }
+.skein-stage-item[data-dock="top"] .topbar, .skein-stage-item[data-dock="bottom"] .topbar {
+  padding-right: 34px; }
 .topbar button.skein-toolbar-shortcut { padding: 0; background: transparent; border: 0; }
 .skein-command-shortcut { display: flex; align-items: center; gap: 6px; width: 100%; height: 100%; padding: 0 10px;
   box-sizing: border-box; color: var(--skein-text); background: var(--skein-bg-secondary); border: 1px solid var(--skein-border);
@@ -424,6 +431,8 @@ class ToolbarServiceImpl extends Service implements ToolbarService {
       return
     }
     this.closeMore()
+    const host = this.ctx.screen.host()
+    if (!host) return
     this.moreButton = button
     button.setAttribute('aria-expanded', 'true')
     const menu = document.createElement('div')
@@ -468,7 +477,8 @@ class ToolbarServiceImpl extends Service implements ToolbarService {
       list.append(item)
     }
     menu.append(head, list)
-    document.body.appendChild(menu)
+    menu.style.pointerEvents = 'auto'
+    host.appendChild(menu)
     this.moreMenu = menu
     this.moreMenuController = new AbortController()
     const signal = this.moreMenuController.signal
@@ -837,7 +847,17 @@ const surfaceRole = (service: ToolbarServiceImpl): NodeProtocolRole => ({
   surface: {
     order: 100,
     placement: { kind: 'anchor', at: 'top-right' },
-    capabilities: { move: true, resize: false, close: true, copy: false, drop: true, fitWidth: true },
+    capabilities: {
+      move: true,
+      resize: true,
+      dock: ['top', 'right', 'bottom', 'left'],
+      close: true,
+      copy: false,
+      drop: true,
+      fitWidth: true,
+      minW: 240,
+      minH: 42,
+    },
     dragHandle: '.topbar',
     applies: (node) => toolbarData(node) !== null,
   },
@@ -899,7 +919,7 @@ const commandRole = (ctx: Context): NodeProtocolRole => ({
 })
 
 export const name = 'toolbar'
-export const inject = ['nodes', 'protocols', 'commands', 'pointer']
+export const inject = ['nodes', 'protocols', 'commands', 'pointer', 'screen']
 
 export function apply(ctx: Context): void {
   injectToolbarStyle()

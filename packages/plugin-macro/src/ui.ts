@@ -1,12 +1,25 @@
 import type { Context } from 'cordis'
-import type { CommandContributionEntry, CommandRef, Screen, ScreenOverlay } from '@skein/protocol'
+import type { CommandContributionEntry, CommandRef, NodeRecord, Screen, ScreenOverlay } from '@skein/protocol'
 import {
   normalizeSteps,
+  type MacroDocument,
   type MacroService,
   type MacroState,
   type MacroStep,
   type MacroTemplate,
 } from './service.js'
+import { PanelNode, type PanelRuntime } from './panel.js'
+
+export { PanelNode, readPanelOpen } from './panel.js'
+export type { PanelNodeConfig, PanelNodes, PanelRuntime, PanelStage } from './panel.js'
+
+const readEditorMacroId = (node: NodeRecord | null | undefined): string | null => {
+  if (!node || node.owner !== 'macro') return null
+  if (node.data === null || typeof node.data !== 'object' || Array.isArray(node.data)) return null
+  const data = node.data as { kind?: unknown; macroId?: unknown }
+  if (data.kind !== 'macro-editor-panel') return null
+  return typeof data.macroId === 'string' && data.macroId ? data.macroId : null
+}
 
 const STYLE_ID = 'skein-macro-ui-style'
 const CSS = `
@@ -15,6 +28,8 @@ const CSS = `
   flex-direction: column; overflow: hidden; color: var(--skein-text); background: var(--skein-bg-secondary);
   border: 1px solid var(--skein-border-strong); border-radius: var(--skein-radius-l);
   box-shadow: var(--skein-shadow-3); font: var(--skein-ui-size)/1.45 var(--skein-font-ui); }
+.skein-stage-item .skein-macro-panel, .skein-stage-item .skein-macro-editor-panel {
+  width: 100%; height: 100%; max-width: none; max-height: none; }
 .skein-macro-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 20px 12px; }
 .skein-macro-title { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
 .skein-macro-sub { margin: 4px 0 0; color: var(--skein-text-faint); font-size: 11.5px; }
@@ -141,8 +156,11 @@ const stepSub = (step: MacroStep): string => {
 export class MacroPanel {
   private overlay: ScreenOverlay | null = null
   private panel: HTMLElement | null = null
+  private surfaceHost: HTMLElement | null = null
   private scroll: HTMLElement | null = null
   private editor: MacroEditor | null = null
+  private runtime: PanelRuntime | undefined
+  private readonly panelNode = new PanelNode({ owner: 'macro', kind: 'macro-panel', id: 'macro-panel' })
 
   constructor(
     private readonly ctx: Context,
@@ -151,10 +169,23 @@ export class MacroPanel {
   ) {}
 
   close(): void {
-    this.overlay?.close()
+    const overlay = this.overlay
+    if (overlay) {
+      overlay.close()
+      return
+    }
+    if (!this.panelNode.usesSurface) return
+    this.panelNode.hide()
+    this.editor?.close()
   }
 
   open(): void {
+    if (this.panelNode.usesSurface) {
+      this.panelNode.show()
+      this.render()
+      this.focusPanel()
+      return
+    }
     if (this.panel) return
     injectStyle()
     const overlay = this.screen.overlay({
@@ -171,12 +202,18 @@ export class MacroPanel {
       },
     })
     this.overlay = overlay
+    const panel = this.createPanel()
+    overlay.element.append(panel)
+    this.focusPanel()
+  }
+
+  private createPanel(): HTMLElement {
+    injectStyle()
     const panel = document.createElement('section')
     panel.className = 'skein-macro-panel'
     panel.setAttribute('role', 'dialog')
     panel.setAttribute('aria-label', '宏')
     this.panel = panel
-    overlay.element.append(panel)
 
     const head = document.createElement('header')
     head.className = 'skein-macro-head'
@@ -201,7 +238,7 @@ export class MacroPanel {
     close.type = 'button'
     close.className = 'skein-macro-close'
     close.textContent = '关闭'
-    close.addEventListener('click', () => overlay.close())
+    close.addEventListener('click', () => this.close())
     actions.append(create, close)
     head.append(heading, actions)
 
@@ -210,6 +247,61 @@ export class MacroPanel {
     this.scroll = scroll
     panel.append(head, scroll)
     this.render()
+    return panel
+  }
+
+  attachPanel(host: HTMLElement, node: NodeRecord): void {
+    injectStyle()
+    this.surfaceHost = host
+    this.panelNode.sync(node)
+    if (this.panel && this.panel.parentElement !== host) this.panel.remove()
+    if (!this.panel) this.panel = this.createPanel()
+    if (this.panel.parentElement !== host) host.append(this.panel)
+    this.render()
+  }
+
+  detachPanel(host: HTMLElement): void {
+    if (this.panel?.parentElement !== host) return
+    this.panel.remove()
+    this.panel = null
+    this.surfaceHost = null
+    this.scroll = null
+  }
+
+  focusPanel(): void {
+    this.panel?.querySelector<HTMLElement>('button')?.focus()
+  }
+
+  focusEditorPanel(): void {
+    this.editor?.focusPanel()
+  }
+
+  setSurfaceRuntime(runtime: PanelRuntime | undefined): void {
+    this.runtime = runtime
+    this.panelNode.setRuntime(runtime)
+    this.editor?.setSurfaceRuntime(runtime)
+  }
+
+  teardown(): void {
+    const overlay = this.overlay
+    if (overlay) overlay.close()
+    this.editor?.teardown()
+    this.editor = null
+  }
+
+  attachEditorPanel(host: HTMLElement, node: NodeRecord): void {
+    const macroId = readEditorMacroId(node)
+    if (!macroId) return
+    if (!this.editor || this.editor.macroId !== macroId) {
+      this.editor?.teardown()
+      this.editor = this.createEditor(macroId)
+    }
+    this.editor.setSurfaceRuntime(this.runtime)
+    this.editor.attachPanel(host, node)
+  }
+
+  detachEditorPanel(host: HTMLElement): void {
+    this.editor?.detachPanel(host)
   }
 
   private async createMacro(): Promise<void> {
@@ -223,12 +315,22 @@ export class MacroPanel {
     this.openEditor(node.id)
   }
 
-  private openEditor(id: string): void {
-    if (this.editor) this.editor.close()
+  private createEditor(id: string): MacroEditor {
     const editor = new MacroEditor(this.ctx, this.service, this.screen, id, () => {
-      this.editor = null
+      if (!editor.usesSurface) this.editor = null
       this.render()
     })
+    editor.setSurfaceRuntime(this.runtime)
+    return editor
+  }
+
+  private openEditor(id: string): void {
+    if (this.editor?.usesSurface) {
+      this.editor.openFor(id)
+      return
+    }
+    if (this.editor) this.editor.close()
+    const editor = this.createEditor(id)
     this.editor = editor
     editor.open()
   }
@@ -422,6 +524,9 @@ export class MacroPanel {
 export class MacroEditor {
   private overlay: ScreenOverlay | null = null
   private panel: HTMLElement | null = null
+  private surfaceHost: HTMLElement | null = null
+  private readonly panelNode = new PanelNode({ owner: 'macro', kind: 'macro-editor-panel', id: 'macro-editor-panel' })
+  private opening = false
   private steps: MacroStep[] = []
   private stepList: HTMLElement | null = null
   private error: HTMLElement | null = null
@@ -432,9 +537,22 @@ export class MacroEditor {
     private readonly ctx: Context,
     private readonly service: MacroService,
     private readonly screen: Screen,
-    private readonly id: string,
+    private id: string,
     private readonly onSaved: () => void,
   ) {}
+
+  get macroId(): string {
+    return this.id
+  }
+
+  get usesSurface(): boolean {
+    return this.panelNode.usesSurface
+  }
+
+  openFor(id: string): void {
+    this.id = id
+    this.open()
+  }
 
   open(): void {
     const macro = this.service.getMacro(this.id)
@@ -444,6 +562,15 @@ export class MacroEditor {
     }
     injectStyle()
     this.steps = macro.steps.map((step) => JSON.parse(JSON.stringify(step)) as MacroStep)
+    if (this.panelNode.usesSurface) {
+      this.opening = true
+      const record = this.panelNode.show({ macroId: this.id })
+      this.opening = false
+      if (!record) return
+      this.mountPanel(macro)
+      this.focusPanel()
+      return
+    }
     const overlay = this.screen.overlay({
       label: '编辑宏',
       className: 'skein-macro-editor-backdrop',
@@ -459,12 +586,17 @@ export class MacroEditor {
       },
     })
     this.overlay = overlay
+    overlay.element.append(this.createPanel(macro))
+    this.focusPanel()
+  }
+
+  private createPanel(macro: MacroDocument): HTMLElement {
+    injectStyle()
     const panel = document.createElement('section')
     panel.className = 'skein-macro-editor-panel'
     panel.setAttribute('role', 'dialog')
     panel.setAttribute('aria-label', `编辑宏：${macro.name}`)
     this.panel = panel
-    overlay.element.append(panel)
 
     const head = document.createElement('header')
     head.className = 'skein-macro-head'
@@ -480,7 +612,7 @@ export class MacroEditor {
     close.type = 'button'
     close.className = 'skein-macro-close'
     close.textContent = '关闭'
-    close.addEventListener('click', () => overlay.close())
+    close.addEventListener('click', () => this.close())
     head.append(heading, close)
 
     const scroll = document.createElement('div')
@@ -597,7 +729,7 @@ export class MacroEditor {
     const cancel = document.createElement('button')
     cancel.type = 'button'
     cancel.textContent = '取消'
-    cancel.addEventListener('click', () => overlay.close())
+    cancel.addEventListener('click', () => this.close())
     const save = document.createElement('button')
     save.type = 'button'
     save.className = 'skein-macro-save'
@@ -615,7 +747,7 @@ export class MacroEditor {
           steps: this.steps,
         })
         .then(() => {
-          overlay.close()
+          this.close()
           this.onSaved()
         })
         .catch((errorValue: unknown) => {
@@ -625,6 +757,63 @@ export class MacroEditor {
     foot.append(cancel, save)
     panel.append(head, scroll, foot)
     this.renderSteps()
+    return panel
+  }
+
+  private mountPanel(macro: MacroDocument): void {
+    const panel = this.createPanel(macro)
+    this.panel = panel
+    if (this.surfaceHost) this.surfaceHost.replaceChildren(panel)
+  }
+
+  attachPanel(host: HTMLElement, node: NodeRecord): void {
+    injectStyle()
+    this.surfaceHost = host
+    this.panelNode.sync(node)
+    const macroId = readEditorMacroId(node)
+    if (macroId) this.id = macroId
+    if (this.opening) return
+    const macro = this.service.getMacro(this.id)
+    if (!macro) return
+    this.steps = macro.steps.map((step) => JSON.parse(JSON.stringify(step)) as MacroStep)
+    if (!this.panel || this.panel.parentElement !== host) {
+      const panel = this.createPanel(macro)
+      host.replaceChildren(panel)
+    }
+  }
+
+  detachPanel(host: HTMLElement): void {
+    if (this.panel?.parentElement !== host) return
+    this.panel.remove()
+    this.panel = null
+    this.surfaceHost = null
+    this.stepList = null
+    this.error = null
+    this.nameInput = null
+    this.descriptionInput = null
+  }
+
+  focusPanel(): void {
+    this.nameInput?.focus()
+  }
+
+  setSurfaceRuntime(runtime: PanelRuntime | undefined): void {
+    this.panelNode.setRuntime(runtime)
+  }
+
+  teardown(): void {
+    const overlay = this.overlay
+    if (overlay) overlay.close()
+  }
+
+  close(): void {
+    const overlay = this.overlay
+    if (overlay) {
+      overlay.close()
+      return
+    }
+    if (!this.panelNode.usesSurface) return
+    this.panelNode.hide()
   }
 
   private field(parent: HTMLElement, label: string, kind: 'input'): HTMLElement {
@@ -704,10 +893,6 @@ export class MacroEditor {
 
   private say(message: string): void {
     if (this.error) this.error.textContent = message
-  }
-
-  close(): void {
-    this.overlay?.close()
   }
 }
 

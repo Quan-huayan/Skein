@@ -2,7 +2,7 @@
 
 本地优先的概念地图笔记本。Tauri + Cordis，一切皆插件。
 
-> **2026-12-19：主 app 默认已切到 v2。** v2 节点只存 `id / owner / data`，由 owner 插件的协议解释；旧 UI 保留在 `?legacy` 作为回退。功能迁移已完成：note / label / entry / workbench / Flowing UI（多 desk、tab、浮窗、停靠、分栏）/ Live Preview + 文件历史 / 草稿 / Undo / 设置 / 外观 / 搜索 / TODO / 日程 / AI / PDF / 宏 / 帮助 / 命令面板 / 顶栏分组 / 开场与开发者 HUD，以及深/浅主题、1440×900、760×820 和 axe WCAG AA。**Flowing UI 第一层地基已落地**：`@skein/plugin-stage` 拥有 `stage-main` 节点，workbench / toolbar / editor desk 通过 `surface` role 挂载，应用壳只挂舞台与 screen；13 个可选扩展插件默认关闭。表面拖动 / 缩放 / 停靠、工具栏成员拖入拖出 / 换位与自适应宽度、editor 几何交给舞台已落地；旧 UI 停靠栏改为 workbench 画布世界容器（默认随面板，可钉窗口，停靠节点保留连接）；面板节点化、状态栏 surface 与列表独立视图仍未完成。见 [舞台与表面](docs/stage.md)。逐项功能见 [UI 对齐进度](docs/ui-parity.md)。
+> **2026-12-19：主 app 默认已切到 v2。** v2 节点只存 `id / owner / data`，由 owner 插件的协议解释；旧 UI 保留在 `?legacy` 作为回退。功能迁移已完成：note / label / entry / workbench / Flowing UI（多 desk、tab、浮窗、停靠、分栏）/ Live Preview + 文件历史 / 草稿 / Undo / 设置 / 外观 / 搜索 / TODO / 日程 / AI / PDF / 宏 / 帮助 / 命令面板 / 顶栏分组 / 开场与开发者 HUD，以及深/浅主题、1440×900、760×820 和 axe WCAG AA。**Flowing UI 第一层地基已落地**：`@skein/plugin-stage` 拥有 `stage-main` 节点，workbench / toolbar / editor desk / statusbar 通过 `surface` role 挂载，应用壳只挂舞台与 screen；13 个可选扩展插件默认关闭。表面拖动 / 缩放 / 停靠、工具栏成员拖入拖出 / 换位与自适应宽度、工具栏 surface 四边停靠 / 缩放、状态栏作为 surface 进入 stage、editor 几何交给舞台、设置 / 待办 / 日程 / 仓库 / AI / MCP / 导出预览 / PDF 文献库与阅读器 / 宏与宏编辑器面板节点化、列表独立视图节点与 organize 收纳 provider、多画布 / 多舞台节点实例与 active 切换、帮助 / 命令面板 / 搜索 / markdown-view 浮层与 popover / toolbar 菜单走 screen、v2 固定顶栏清理已落地；旧 UI 停靠栏改为 workbench 画布世界容器（默认随面板，可钉窗口，停靠节点保留连接）。本轮目标项已收尾；同时挂载多个舞台 / 画布、list 独立 stage surface、内部 mount 入口保留见 §6 后续增强。见 [舞台与表面](docs/stage.md)。逐项功能见 [UI 对齐进度](docs/ui-parity.md)。
 
 ## 先读
 
@@ -42,7 +42,7 @@ pnpm dev         # http://127.0.0.1:5173（浏览器 dev harness）
 
 ## v2 当前能力（默认）
 
-- **舞台 / surface role**：`stage-main` 节点引用 workbench / toolbar / editor desk；应用壳只挂 stage 与 screen；13 个可选扩展插件（命令面板 / 帮助 / 标签 / 入口 / 搜索 / 视图与整理 / 状态栏 / 导出 PDF / 待办 / 日程 / AI / PDF / 宏）默认关闭，可在设置里热开启。编辑器 desk 几何由舞台控制；表面可拖动 / 缩放 / 边缘停靠；工具栏成员可拖出 / 拖入，box 宽度随内容；左上角停靠栏是 workbench 画布世界容器，停靠节点保留连接。见 [舞台与表面](docs/stage.md)。
+- **舞台 / surface role**：`stage-main` 节点引用 workbench / toolbar / editor desk；应用壳只挂 stage 与 screen；13 个可选扩展插件（命令面板 / 帮助 / 标签 / 入口 / 搜索 / 视图与整理 / 状态栏 / 导出 PDF / 待办 / 日程 / AI / PDF / 宏）默认关闭，可在设置里热开启。编辑器 desk 几何由舞台控制；表面可拖动 / 缩放 / 边缘停靠；工具栏成员可拖出 / 拖入，box 宽度随内容；左上角停靠栏是 workbench 核心的画布世界容器，停靠不依赖可选插件，停靠节点保留连接。见 [舞台与表面](docs/stage.md)。
 - **笔记节点**：启动时扫描 vault 的 `.md` 文件，每个文件是一个 note 节点（只存路径引用）；workbench 用 card role 显示，点击打开 v2 编辑器。
 - **编辑器**：Live Preview、编辑 / 分栏 / 预览三档、文件历史、崩溃草稿、Undo / Redo、自动保存、附件、任务写回、callout 折叠、图片灯箱。
 - **Flowing UI**：多个 desk、tab、拖动 / 缩放桌面、三边停靠、拖 tab 到另一个 desk 或拖出成新浮窗；desk / view 是 `.skein/nodes.json` 里的节点，刷新后恢复。同一篇 note 的多个视图共享一个 `EditSession`（复制视图，buffer / undo / 保存同步）；desk 内可拆成多个 tab pane。
@@ -59,7 +59,7 @@ pnpm dev         # http://127.0.0.1:5173（浏览器 dev harness）
 - **重命名 / 嵌入**：编辑器路径可内联重命名（`text.rename`），只改 note path；v2 预览与 PDF 导出支持 note / heading / block / 图片嵌入。
 - **插件热插拔**：设置里的 `plugin.<id>` 立即装卸 Cordis fiber；命令、协议、设置分区、浮层和插件 surface 随插件走；workbench 只提供 `registerSurface`，收纳槽 pill / 拖入目标与整理面板归 `organize-v2`。
 - **多仓库 / 演示 vault**：v2 顶栏「仓库」面板可切换 / 新建仓库；`?vault=calculus` 载入演示 vault 的 v2 节点图（28 篇笔记、10 个连接短语、37 条边）和默认编辑器 desk。
-- **顶栏 / 状态栏节点**：`toolbar-main` 与 `statusbar-main` 作为 v2 节点写入 nodes.json；顶栏协议 role 渲染命令贡献，状态栏协议 role + 服务渲染待办 / 日程摘要。
+- **顶栏 / 状态栏节点**：`toolbar-main` 与 `statusbar-main` 作为 v2 节点写入 nodes.json；两者都通过 surface role 挂载到 stage（顶栏可四边停靠 / 缩放，状态栏默认底部 dock）；顶栏协议 role 渲染命令贡献，状态栏协议 role + 服务渲染待办 / 日程摘要。
 - **desk / 浮窗 / 停靠角色**：editor 协议暴露 `panel / desk / float / overlay / dock / view` roles，desk 与 editor view 节点可被其它视图解释。
 - **外观**：v2 复用 `plugin-appearance`；主题 / 界面字体 / 正文字体 / 正文大小与旧 UI 共用设置分区，编辑器与阅读视图消费正文字体与字号。
 - **搜索 / 标签**：v2 搜索补齐分组、匹配高亮、键盘上下 / Enter / Esc、清空、图标与结果计数；标签可双击内联改名、hover 删除，删除会清理 relation / note.links 引用。

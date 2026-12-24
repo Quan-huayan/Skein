@@ -5,6 +5,7 @@ import { Service } from 'cordis'
 
 export const WORKBENCH_OWNER = 'workbench'
 export const WORKBENCH_PROTOCOL = 'canvas'
+export const WORKBENCH_LIST_PROTOCOL = 'list'
 
 export type WorkbenchView = 'canvas' | 'list'
 
@@ -13,8 +14,6 @@ export interface CanvasItem extends Record<string, unknown> {
   x: number
   y: number
   role?: RoleName
-  /** 停靠栏：仍保留 placement，但不在画布 / 列表主区显示。 */
-  hidden?: boolean
 }
 
 export interface Camera extends Record<string, unknown> {
@@ -40,9 +39,34 @@ export interface CanvasData extends Record<string, unknown> {
   items: CanvasItem[]
   camera: Camera
   dock: DockConfig
-  view?: WorkbenchView
+  /** 停靠栏里的节点。停靠栏是 workbench 核心的常驻 bar，与 organize 的收纳槽无关。 */
+  docked?: NodeId[]
+  /** 多画布：当前激活的画布由各 canvas 节点自己的 active 标记决定。 */
+  active?: boolean
   /** 已被这个画布接纳过的节点。用户移出后不会被启动重新灌回。 */
   seen?: NodeId[]
+}
+
+export interface ListViewData extends Record<string, unknown> {
+  kind: 'list'
+  /** 这个列表视图观测的画布节点。 */
+  source: NodeId
+  /** 当前激活的画布 / 列表视图状态由列表视图节点持有，不写回 canvas。 */
+  active?: boolean
+}
+
+export interface WorkbenchStowAction {
+  label: string
+  title?: string
+  run(): void
+}
+
+/** 收纳语义由 organize 等插件提供；workbench 只负责在画布 / 列表里按它过滤和给动作。 */
+export interface WorkbenchStowProvider {
+  stowed(): NodeId[]
+  action?(nodeId: NodeId): WorkbenchStowAction | null
+  drop?(nodeId: NodeId): boolean
+  release?(nodeId: NodeId): boolean
 }
 
 export interface PlaceOptions {
@@ -66,6 +90,14 @@ export interface WorkbenchSurface {
 export interface Workbench {
   /** workbench 自己的 canvas view node；也是节点记录，只存引用和位置。 */
   readonly viewId: NodeId
+  /** 列表视图节点；激活状态存在它自己身上。 */
+  readonly listViewId: NodeId
+  /** 已存在的画布节点；每个画布有各自的 list 节点与布局。 */
+  canvases(): NodeId[]
+  /** 新建一个画布并返回 node id；默认不激活。 */
+  createCanvas(options?: { id?: NodeId; activate?: boolean }): NodeId
+  /** 切换当前激活画布；同一时间只渲染一个画布表面。 */
+  setCanvas(canvasId: NodeId): boolean
   mount(host: HTMLElement): void
   unmount(): void
   refresh(): void
@@ -82,10 +114,17 @@ export interface Workbench {
   items(): CanvasItem[]
   view(): WorkbenchView
   setView(view: WorkbenchView): void
+  /** 由收纳插件提供的当前收纳节点集合。 */
+  stowed(): NodeId[]
+  setStowProvider(provider: WorkbenchStowProvider | undefined): void
+  /** workbench 停靠栏里的节点集合；停靠栏属于核心，不依赖收纳插件。 */
+  docked(): NodeId[]
+  /** 节点拖进停靠栏；不依赖收纳插件。 */
+  dropIntoDock(nodeId: NodeId): boolean
+  /** 节点从停靠栏拖回画布。 */
+  releaseFromDock(nodeId: NodeId): boolean
   dock(): DockConfig
   setDock(patch: Partial<DockConfig>): DockConfig
-  setStowed(nodeId: NodeId, hidden: boolean): boolean
-  unstowAll(): number
   /** 按当前阅读顺序做不重叠的书架式排布；只改位置，不改内容。 */
   arrange(): boolean
   undoArrange(): boolean
@@ -124,7 +163,6 @@ const readCanvas = (record: NodeRecord | null): CanvasData | null => {
       x: item.x,
       y: item.y,
       ...(typeof item.role === 'string' && item.role ? { role: item.role } : {}),
-      ...(item.hidden === true ? { hidden: true } : {}),
     })
   }
   const rawCamera = data.camera === null || typeof data.camera !== 'object' || Array.isArray(data.camera)
@@ -136,9 +174,11 @@ const readCanvas = (record: NodeRecord | null): CanvasData | null => {
     y: typeof rawCamera.y === 'number' && Number.isFinite(rawCamera.y) ? rawCamera.y : 0,
     zoom,
   }
-  const view = data.view === 'list' ? 'list' : 'canvas'
   const seen = Array.isArray(data.seen)
     ? data.seen.filter((id): id is NodeId => typeof id === 'string' && id.length > 0)
+    : undefined
+  const docked = Array.isArray(data.docked)
+    ? [...new Set(data.docked.filter((id): id is NodeId => typeof id === 'string' && id.length > 0))]
     : undefined
   const rawDock = data.dock === null || typeof data.dock !== 'object' || Array.isArray(data.dock)
     ? {}
@@ -150,7 +190,30 @@ const readCanvas = (record: NodeRecord | null): CanvasData | null => {
     w: typeof rawDock.w === 'number' && Number.isFinite(rawDock.w) && rawDock.w > 0 ? rawDock.w : DEFAULT_DOCK.w,
     h: typeof rawDock.h === 'number' && Number.isFinite(rawDock.h) && rawDock.h > 0 ? rawDock.h : DEFAULT_DOCK.h,
   }
-  return { kind: 'canvas', items, camera, dock, view, ...(seen ? { seen } : {}) }
+  return {
+    kind: 'canvas',
+    items,
+    camera,
+    dock,
+    ...(data.active === true ? { active: true } : {}),
+    ...(seen ? { seen } : {}),
+    ...(docked ? { docked } : {}),
+  }
+}
+
+const readList = (record: NodeRecord | null | undefined): ListViewData | null => {
+  if (!record || record.owner !== WORKBENCH_OWNER) return null
+  if (record.data === null || typeof record.data !== 'object' || Array.isArray(record.data)) return null
+  const data = record.data as Record<string, unknown>
+  if (data.kind !== 'list' || typeof data.source !== 'string' || !data.source) return null
+  return { kind: 'list', source: data.source, ...(data.active === true ? { active: true } : {}) }
+}
+
+const readLegacyListView = (record: NodeRecord | null | undefined): boolean => {
+  if (!record || record.owner !== WORKBENCH_OWNER) return false
+  if (record.data === null || typeof record.data !== 'object' || Array.isArray(record.data)) return false
+  const data = record.data as Record<string, unknown>
+  return data.kind === 'canvas' && data.view === 'list'
 }
 
 const STYLE_ID = 'skein-workbench-style'
@@ -199,8 +262,8 @@ const injectWorkbenchStyle = (): void => {
 .skein-workbench-dock:hover, .skein-workbench-dock:focus-within { opacity: 1; border-color: var(--skein-border-strong, #4a4a4a); }
 .skein-workbench-dock:active { cursor: grabbing; }
 .skein-workbench-dock[hidden] { display: none; }
-.skein-workbench-dock-list { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 100%;
-  box-sizing: border-box; padding-right: 22px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.skein-workbench-dock-list { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: 6px;
+  flex: 1; min-width: 0; max-height: 100%; box-sizing: border-box; padding-right: 22px; overflow: auto; scrollbar-width: none; }
 .skein-workbench-dock-list::-webkit-scrollbar { display: none; }
 .skein-workbench-dock-list[hidden] { display: none; }
 .skein-workbench-dock-hint { flex: 1; text-align: center; color: var(--skein-text-faint, #999); }
@@ -290,7 +353,7 @@ const isInteractive = (target: EventTarget | null): boolean =>
   target.closest('button, a, input, textarea, select, [contenteditable="true"]') !== null
 
 export class WorkbenchServiceImpl extends Service implements Workbench {
-  readonly viewId: NodeId
+  private activeCanvasId: NodeId
   private host: HTMLElement | null = null
   private root: HTMLElement | null = null
   private scene: HTMLElement | null = null
@@ -313,17 +376,111 @@ export class WorkbenchServiceImpl extends Service implements Workbench {
   private readonly surfaces = new Map<WorkbenchSurface, { element: HTMLElement | null }>()
   private mode: WorkbenchView = 'canvas'
   private arrangementUndo: Record<NodeId, { x: number; y: number }> | null = null
+  private stowProvider: WorkbenchStowProvider | undefined
+
+  get viewId(): NodeId {
+    return this.activeCanvasId
+  }
+
+  get listViewId(): NodeId {
+    return this.ensureListFor(this.activeCanvasId)
+  }
 
   constructor(ctx: Context) {
     super(ctx, 'workbench')
-    const existing = this.ctx.nodes
+    const canvases = this.ctx.nodes.list(WORKBENCH_OWNER).filter((record) => readCanvas(record) !== null)
+    const chosen =
+      canvases.find((record) => readCanvas(record)?.active === true) ??
+      canvases[0] ??
+      this.ctx.nodes.spawn(WORKBENCH_OWNER, {
+        kind: 'canvas',
+        items: [],
+        camera: { ...DEFAULT_CAMERA },
+        dock: { ...DEFAULT_DOCK },
+        active: true,
+      } satisfies CanvasData as NodeData)
+    const legacyList = readLegacyListView(chosen)
+    for (const record of canvases) {
+      const data = readCanvas(record)
+      if (!data) continue
+      const shouldBeActive = record.id === chosen.id
+      if ((data.active === true) !== shouldBeActive) {
+        this.ctx.nodes.update(record.id, WORKBENCH_OWNER, {
+          ...data,
+          active: shouldBeActive,
+        } as CanvasData as NodeData)
+      }
+    }
+    this.activeCanvasId = chosen.id
+    this.ensureListFor(chosen.id, legacyList)
+    if (legacyList) {
+      const canvasData = readCanvas(chosen)
+      if (canvasData) this.updateCanvas(canvasData)
+    }
+  }
+
+  private ensureListFor(canvasId: NodeId, activate = false): NodeId {
+    const nodes = this.ctx.nodes
+    const existing = nodes.list(WORKBENCH_OWNER).find((record) => readList(record)?.source === canvasId)
+    if (existing) {
+      const data = readList(existing)
+      if (activate && data?.active !== true) {
+        nodes.update(existing.id, WORKBENCH_OWNER, {
+          kind: 'list',
+          source: canvasId,
+          active: true,
+        } as ListViewData as NodeData)
+      }
+      return existing.id
+    }
+    const id = canvasId === this.activeCanvasId && !nodes.get('workbench-list') ? 'workbench-list' : undefined
+    const record = nodes.spawn(
+      WORKBENCH_OWNER,
+      { kind: 'list', source: canvasId, ...(activate ? { active: true } : {}) } as ListViewData as NodeData,
+      id ? { id } : undefined,
+    )
+    return record.id
+  }
+
+  canvases(): NodeId[] {
+    return this.ctx.nodes
       .list(WORKBENCH_OWNER)
-      .map((record) => ({ record, canvas: readCanvas(record) }))
-      .find((entry) => entry.canvas !== null)
-    const view =
-      existing?.record ??
-      this.ctx.nodes.spawn(WORKBENCH_OWNER, { kind: 'canvas', items: [], camera: { ...DEFAULT_CAMERA }, dock: { ...DEFAULT_DOCK } } satisfies CanvasData as NodeData)
-    this.viewId = view.id
+      .filter((record) => readCanvas(record) !== null)
+      .map((record) => record.id)
+  }
+
+  createCanvas(options: { id?: NodeId; activate?: boolean } = {}): NodeId {
+    const record = this.ctx.nodes.spawn(
+      WORKBENCH_OWNER,
+      {
+        kind: 'canvas',
+        items: [],
+        camera: { ...DEFAULT_CAMERA },
+        dock: { ...DEFAULT_DOCK },
+      } satisfies CanvasData as NodeData,
+      options.id ? { id: options.id } : undefined,
+    )
+    this.ensureListFor(record.id)
+    if (options.activate) this.setCanvas(record.id)
+    return record.id
+  }
+
+  setCanvas(canvasId: NodeId): boolean {
+    const next = this.ctx.nodes.get(canvasId)
+    const nextData = readCanvas(next)
+    if (!next || !nextData) return false
+    if (canvasId === this.activeCanvasId) return true
+    const current = this.ctx.nodes.get(this.activeCanvasId)
+    const currentData = readCanvas(current)
+    if (current && currentData) {
+      this.ctx.nodes.update(current.id, WORKBENCH_OWNER, { ...currentData, active: false } as CanvasData as NodeData)
+    }
+    this.ctx.nodes.update(next.id, WORKBENCH_OWNER, { ...nextData, active: true } as CanvasData as NodeData)
+    this.activeCanvasId = canvasId
+    this.ensureListFor(canvasId)
+    this.arrangementUndo = null
+    if (this.mounted) this.refresh()
+    return true
   }
 
   setRelations(relations: RelationProvider | undefined): void {
@@ -359,7 +516,6 @@ export class WorkbenchServiceImpl extends Service implements Workbench {
       x: options.x ?? previous?.x ?? 80 + (data.items.length % 4) * 320,
       y: options.y ?? previous?.y ?? 80 + Math.floor(data.items.length / 4) * 190,
       ...(role ? { role } : {}),
-      ...(previous?.hidden ? { hidden: true } : {}),
     }
     if (index >= 0) data.items[index] = next
     else data.items.push(next)
@@ -367,6 +523,7 @@ export class WorkbenchServiceImpl extends Service implements Workbench {
     const seen = new Set(data.seen ?? data.items.map((item) => item.node))
     seen.add(nodeId)
     data.seen = [...seen]
+    if (data.docked?.includes(nodeId)) data.docked = data.docked.filter((id) => id !== nodeId)
     this.updateCanvas(data)
     if (this.mounted) this.refresh()
     return { ...next }
@@ -452,21 +609,70 @@ export class WorkbenchServiceImpl extends Service implements Workbench {
     const before = data.items.length
     data.items = data.items.filter((item) => item.node !== nodeId)
     if (data.items.length === before) return false
+    if (data.docked?.includes(nodeId)) data.docked = data.docked.filter((id) => id !== nodeId)
     this.updateCanvas(data)
     if (this.mounted) this.refresh()
     return true
   }
 
   view(): WorkbenchView {
-    return readCanvas(this.ctx.nodes.get(this.viewId))?.view ?? 'canvas'
+    return readList(this.ctx.nodes.get(this.listViewId))?.active === true ? 'list' : 'canvas'
   }
 
   setView(view: WorkbenchView): void {
+    if (this.view() === view) return
+    const list = this.ctx.nodes.get(this.listViewId)
+    if (!list) return
+    this.ctx.nodes.update(list.id, WORKBENCH_OWNER, {
+      kind: 'list',
+      source: this.viewId,
+      active: view === 'list',
+    } as ListViewData as NodeData)
+    if (this.mounted) this.refresh()
+  }
+
+  stowed(): NodeId[] {
+    const ids = this.stowProvider?.stowed() ?? []
+    const present = new Set(this.items().map((item) => item.node))
+    return ids.filter((id) => present.has(id))
+  }
+
+  docked(): NodeId[] {
+    const ids = readCanvas(this.ctx.nodes.get(this.viewId))?.docked ?? []
+    const present = new Set(this.items().map((item) => item.node))
+    return ids.filter((id) => present.has(id))
+  }
+
+  setStowProvider(provider: WorkbenchStowProvider | undefined): void {
+    this.stowProvider = provider
+    if (this.mounted) this.refresh()
+  }
+
+  dropIntoDock(nodeId: NodeId): boolean {
     const data = readCanvas(this.ctx.nodes.get(this.viewId))
-    if (!data || data.view === view) return
-    data.view = view
+    if (!data || !data.items.some((item) => item.node === nodeId)) return false
+    if (data.docked?.includes(nodeId)) return true
+    data.docked = [...(data.docked ?? []), nodeId]
     this.updateCanvas(data)
     if (this.mounted) this.refresh()
+    return true
+  }
+
+  releaseFromDock(nodeId: NodeId): boolean {
+    const data = readCanvas(this.ctx.nodes.get(this.viewId))
+    if (!data?.docked?.includes(nodeId)) return false
+    data.docked = data.docked.filter((id) => id !== nodeId)
+    this.updateCanvas(data)
+    if (this.mounted) this.refresh()
+    return true
+  }
+
+  private stowedSet(): Set<NodeId> {
+    return new Set(this.stowed())
+  }
+
+  private dockedSet(): Set<NodeId> {
+    return new Set(this.docked())
   }
 
   dock(): DockConfig {
@@ -514,37 +720,12 @@ export class WorkbenchServiceImpl extends Service implements Workbench {
     surface.refresh?.()
   }
 
-  setStowed(nodeId: NodeId, hidden: boolean): boolean {
-    const data = readCanvas(this.ctx.nodes.get(this.viewId))
-    if (!data) return false
-    const item = data.items.find((candidate) => candidate.node === nodeId)
-    if (!item) return false
-    if (hidden) item.hidden = true
-    else delete item.hidden
-    this.updateCanvas(data)
-    if (this.mounted) this.refresh()
-    return true
-  }
-
-  unstowAll(): number {
-    const data = readCanvas(this.ctx.nodes.get(this.viewId))
-    if (!data) return 0
-    let count = 0
-    for (const item of data.items) {
-      if (!item.hidden) continue
-      delete item.hidden
-      count += 1
-    }
-    if (count === 0) return 0
-    this.updateCanvas(data)
-    if (this.mounted) this.refresh()
-    return count
-  }
-
   arrange(): boolean {
     const data = readCanvas(this.ctx.nodes.get(this.viewId))
     if (!data) return false
-    const visible = data.items.filter((item) => !item.hidden)
+    const stowed = this.stowedSet()
+    const docked = this.dockedSet()
+    const visible = data.items.filter((item) => !stowed.has(item.node) && !docked.has(item.node))
     if (visible.length === 0) return false
     this.arrangementUndo = Object.fromEntries(data.items.map((item) => [item.node, { x: item.x, y: item.y }]))
     const sorted = [...visible].sort((a, b) => a.y - b.y || a.x - b.x || a.node.localeCompare(b.node))
@@ -672,9 +853,11 @@ export class WorkbenchServiceImpl extends Service implements Workbench {
     const present = data.items.filter((item) => this.ctx.nodes.get(item.node) !== null)
     if (present.length !== data.items.length) {
       data.items = present
+      const alive = new Set(present.map((item) => item.node))
+      if (data.docked?.some((id) => !alive.has(id))) data.docked = data.docked.filter((id) => alive.has(id))
       this.updateCanvas(data)
     }
-    this.mode = data.view === 'list' ? 'list' : 'canvas'
+    this.mode = this.view()
     for (const [surface, entry] of this.surfaces) if (entry.element) surface.refresh?.()
     if (this.mode === 'list') {
       scene.hidden = true
@@ -689,8 +872,10 @@ export class WorkbenchServiceImpl extends Service implements Workbench {
     const edges = this.createEdgeLayer()
     scene.appendChild(edges)
     this.edgeLayer = edges
+    const stowed = this.stowedSet()
+    const docked = this.dockedSet()
     for (const item of data.items) {
-      if (item.hidden) continue
+      if (stowed.has(item.node) || docked.has(item.node)) continue
       const wrapper = this.renderItem(item)
       scene.appendChild(wrapper)
     }
@@ -701,16 +886,25 @@ export class WorkbenchServiceImpl extends Service implements Workbench {
     const host = this.listHost
     if (!host) return
     host.replaceChildren()
-    const visible = data.items.filter((item) => !item.hidden).sort((a, b) => a.y - b.y || a.x - b.x || a.node.localeCompare(b.node))
-    const stowed = data.items.filter((item) => item.hidden).sort((a, b) => a.y - b.y || a.x - b.x || a.node.localeCompare(b.node))
-    if (visible.length === 0 && stowed.length === 0) {
+    const stowedSet = this.stowedSet()
+    const dockedSet = this.dockedSet()
+    const visible = data.items
+      .filter((item) => !stowedSet.has(item.node) && !dockedSet.has(item.node))
+      .sort((a, b) => a.y - b.y || a.x - b.x || a.node.localeCompare(b.node))
+    const docked = data.items
+      .filter((item) => dockedSet.has(item.node) && !stowedSet.has(item.node))
+      .sort((a, b) => a.y - b.y || a.x - b.x || a.node.localeCompare(b.node))
+    const stowed = data.items
+      .filter((item) => stowedSet.has(item.node))
+      .sort((a, b) => a.y - b.y || a.x - b.x || a.node.localeCompare(b.node))
+    if (visible.length === 0 && docked.length === 0 && stowed.length === 0) {
       const empty = document.createElement('div')
       empty.className = 'skein-workbench-list-empty'
       empty.textContent = '画布上还没有节点。'
       host.appendChild(empty)
       return
     }
-    const addSection = (title: string, items: CanvasItem[], hidden: boolean): void => {
+    const addSection = (title: string, items: CanvasItem[]): void => {
       if (items.length === 0) return
       const heading = document.createElement('div')
       heading.className = 'skein-workbench-list-heading'
@@ -738,7 +932,10 @@ export class WorkbenchServiceImpl extends Service implements Workbench {
         const activate = interpretation.role.activate
         if (activate) {
           row.tabIndex = 0
-          row.setAttribute('role', 'button')
+          // 行内含停靠 / 取出等操作按钮，不能用 button role 包住它们。
+          row.setAttribute('role', 'article')
+          const a11y = interpretation.role.a11y?.(record)
+          if (a11y?.label) row.setAttribute('aria-label', a11y.label)
           row.addEventListener('click', (event) => {
             if (isInteractive(event.target)) return
             this.activate(item.node)
@@ -749,22 +946,28 @@ export class WorkbenchServiceImpl extends Service implements Workbench {
             this.activate(item.node)
           })
         }
-        const action = document.createElement('button')
-        action.type = 'button'
-        action.className = 'skein-workbench-list-action'
-        action.textContent = hidden ? '取出' : '停靠'
-        action.title = hidden ? '从停靠栏取出' : '停靠到停靠栏'
-        action.addEventListener('click', (event) => {
-          event.stopPropagation()
-          event.preventDefault()
-          this.setStowed(item.node, !hidden)
-        })
-        row.append(content, action)
+        const actionSpec = this.stowProvider?.action?.(item.node) ?? null
+        if (actionSpec) {
+          const action = document.createElement('button')
+          action.type = 'button'
+          action.className = 'skein-workbench-list-action'
+          action.textContent = actionSpec.label
+          if (actionSpec.title) action.title = actionSpec.title
+          action.addEventListener('click', (event) => {
+            event.stopPropagation()
+            event.preventDefault()
+            actionSpec.run()
+          })
+          row.append(content, action)
+        } else {
+          row.append(content)
+        }
         host.appendChild(row)
       }
     }
-    addSection('画布', visible, false)
-    addSection('停靠栏', stowed, true)
+    addSection('画布', visible)
+    addSection('停靠栏', docked)
+    addSection('收纳槽', stowed)
   }
 
   private createEdgeLayer(): SVGSVGElement {
@@ -841,8 +1044,9 @@ export class WorkbenchServiceImpl extends Service implements Workbench {
       const id = chip.dataset.nodeId
       if (id) chips.set(id, chip)
     }
+    const docked = this.dockedSet()
     for (const item of data.items) {
-      if (!item.hidden) continue
+      if (!docked.has(item.node)) continue
       const chip = chips.get(item.node)
       if (!chip) continue
       const record = this.ctx.nodes.get(item.node)
@@ -850,15 +1054,29 @@ export class WorkbenchServiceImpl extends Service implements Workbench {
       const interpretation = this.ctx.protocols.interpret(record, item.role ?? 'card')
       if (!interpretation) continue
       const rect = chip.getBoundingClientRect()
+      // 停靠栏宽度不足时 chip 会被横向裁掉；被裁掉的部分不是可见节点，
+      // 连线端点也不能继续画在栏外。取 chip 与滚动视口的交集。
+      const viewport = chip.closest<HTMLElement>('.skein-workbench-dock-list')?.getBoundingClientRect()
+      let left = rect.left
+      let top = rect.top
+      let right = rect.right
+      let bottom = rect.bottom
+      if (viewport && viewport.width > 0 && viewport.height > 0) {
+        left = Math.max(left, viewport.left)
+        top = Math.max(top, viewport.top)
+        right = Math.min(right, viewport.right)
+        bottom = Math.min(bottom, viewport.bottom)
+        if (right <= left || bottom <= top) continue
+      }
       this.dockRendered.set(item.node, {
         item,
         record,
         interpretation,
         box: {
-          x: (rect.left - rootRect.left - this.camera.x) / zoom,
-          y: (rect.top - rootRect.top - this.camera.y) / zoom,
-          w: rect.width / zoom,
-          h: rect.height / zoom,
+          x: (left - rootRect.left - this.camera.x) / zoom,
+          y: (top - rootRect.top - this.camera.y) / zoom,
+          w: (right - left) / zoom,
+          h: (bottom - top) / zoom,
         },
       })
     }
@@ -1341,6 +1559,7 @@ class WorkbenchDockSurface implements WorkbenchSurface {
       event.preventDefault()
       this.startMove(event)
     })
+    list.addEventListener('scroll', () => this.workbench.refreshEdges(), { passive: true })
     bar.append(list, hint, pin, resize)
     this.bar = bar
     this.list = list
@@ -1360,7 +1579,8 @@ class WorkbenchDockSurface implements WorkbenchSurface {
     bar.hidden = this.workbench.view() === 'list'
     if (bar.hidden) return
     this.syncPlacement()
-    const docked = this.workbench.items().filter((item) => item.hidden)
+    const dockedIds = new Set(this.workbench.docked())
+    const docked = this.workbench.items().filter((item) => dockedIds.has(item.node))
     hint.hidden = docked.length !== 0
     list.hidden = docked.length === 0
     list.replaceChildren(...docked.map((item) => this.chip(item.node, item.role ?? 'card')))
@@ -1565,7 +1785,7 @@ class WorkbenchDockSurface implements WorkbenchSurface {
           if (inWorkbench && !inDock) {
             // 拖回画布：解除停靠并放到落点。
             this.workbench.placeAtScreen(nodeId, x, y, { role })
-            this.workbench.setStowed(nodeId, false)
+            this.workbench.releaseFromDock(nodeId)
           } else if (!inWorkbench && target instanceof Element && target.closest('.skein-stage-item')) {
             // 拖到其他舞台表面（例如工具栏）：复用 stage 的通用 drop 路由。
             button.dispatchEvent(
@@ -1610,7 +1830,7 @@ class WorkbenchDockSurface implements WorkbenchSurface {
   }
 
   onDrop(nodeId: NodeId): void {
-    this.workbench.setStowed(nodeId, true)
+    this.workbench.dropIntoDock(nodeId)
   }
 }
 
@@ -1620,6 +1840,7 @@ const workbenchSurface = (service: WorkbenchServiceImpl): NodeProtocolRole => ({
     order: 10,
     placement: { kind: 'fill' },
     capabilities: { move: false, resize: false, close: false, copy: false, drop: true },
+    applies: (node) => readCanvas(node)?.active === true,
   },
   a11y: () => ({ label: '工作台画布', role: 'region' }),
   mount: (_node, context) => {
@@ -1644,6 +1865,16 @@ const canvasProtocol = (service: WorkbenchServiceImpl): NodeProtocol => ({
     surface: workbenchSurface(service),
   },
 })
+
+const listProtocol: NodeProtocol = {
+  id: WORKBENCH_LIST_PROTOCOL,
+  label: 'Workbench list',
+  roles: {
+    view: {
+      a11y: () => ({ label: '工作台列表' }),
+    },
+  },
+}
 
 export const name = 'workbench'
 export const inject = ['nodes', 'protocols', 'pointer']
@@ -1680,10 +1911,14 @@ export function apply(ctx: Context): void {
   ctx.protocols.registerOwner({
     id: WORKBENCH_OWNER,
     resolve(node) {
-      return node.owner === WORKBENCH_OWNER ? WORKBENCH_PROTOCOL : null
+      if (node.owner !== WORKBENCH_OWNER) return null
+      if (readCanvas(node)) return WORKBENCH_PROTOCOL
+      if (readList(node)) return WORKBENCH_LIST_PROTOCOL
+      return null
     },
   })
   ctx.protocols.registerProtocol(WORKBENCH_OWNER, canvasProtocol(service))
+  ctx.protocols.registerProtocol(WORKBENCH_OWNER, listProtocol)
 }
 
 export default { name, inject, apply }

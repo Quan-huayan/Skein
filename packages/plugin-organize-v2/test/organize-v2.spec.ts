@@ -79,9 +79,13 @@ describe('v2 视图与整理', () => {
     expect(app!.ctx.workbench.canUndoArrange()).toBe(false)
 
     await app!.ctx.commands.run({ plugin: 'organize', name: 'stow', args: { id: a.id } })
-    expect(app!.ctx.workbench.items().find((item) => item.node === a.id)?.hidden).toBe(true)
+    expect(app!.ctx.workbench.stowed()).toContain(a.id)
+    expect(app!.ctx.workbench.docked()).not.toContain(a.id)
+    expect(app!.ctx.nodes.get('organize-stow')?.owner).toBe('organize')
+    expect(app!.ctx.nodes.get('organize-stow')?.data).toMatchObject({ kind: 'stow', items: [a.id] })
     await app!.ctx.commands.run({ plugin: 'organize', name: 'unstow', args: { id: a.id } })
-    expect(app!.ctx.workbench.items().find((item) => item.node === a.id)?.hidden).toBeUndefined()
+    expect(app!.ctx.workbench.stowed()).not.toContain(a.id)
+    expect(app!.ctx.nodes.get('organize-stow')?.data).toMatchObject({ kind: 'stow', items: [] })
   })
 
   it('面板整理按钮和撤销按钮跟随状态', async () => {
