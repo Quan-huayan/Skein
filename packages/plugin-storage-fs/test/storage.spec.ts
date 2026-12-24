@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { boot, type BootedApp } from '@skein/host'
 import { memoryFs, memoryStore, type MemoryFsHost, type MemoryStoreHost } from '@skein/host/dev'
-import { bundle } from '@skein/bundle-default'
+import { bundle } from '@skein/bundle'
 
 const enc = (text: string) => new TextEncoder().encode(text)
 
@@ -59,6 +59,8 @@ describe('storage-fs', () => {
       expect(selfEvent.value.origin).toBeTypeOf('number')
     }
 
+    // 让宿主 watch 先消化自己写入的 create 事件，避免它与紧接着的外部改动合并。
+    await new Promise((resolve) => setTimeout(resolve, 20))
     fs.externalWrite('notes/a.md', 'external')
     const external = await Promise.race([
       iterator.next(),

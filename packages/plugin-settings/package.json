@@ -4,7 +4,9 @@
   "type": "module",
   "description": "设置插件：分区注册、app-data 持久化、设置面板。",
   "sideEffects": false,
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

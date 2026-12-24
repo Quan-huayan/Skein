@@ -4,7 +4,9 @@
   "type": "module",
   "description": "外观插件：主题、字体与界面尺寸；把视觉变量变成可配置的插件能力。",
   "sideEffects": false,
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

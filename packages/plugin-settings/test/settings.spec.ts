@@ -3,8 +3,7 @@ import type { Context } from 'cordis'
 import type { SkeinBundle } from '@skein/protocol'
 import { boot, type BootedApp } from '@skein/host'
 import { memoryFs, memoryStore } from '@skein/host/dev'
-import { bundle } from '@skein/bundle-default'
-import { bundle as bundleV2 } from '@skein/bundle-v2'
+import { bundle } from '@skein/bundle'
 
 let app: BootedApp | null = null
 let host: HTMLElement | null = null
@@ -19,19 +18,17 @@ async function stopSurface(): Promise<void> {
 
 afterEach(async () => {
   await stopSurface()
-  document.querySelector('.skein-settings-backdrop')?.remove()
 })
 
 async function bootApp(store = memoryStore()): Promise<BootedApp> {
-  app = await boot({ host: { fs: memoryFs({}), store }, bundle })
-  return app
+  return bootSurface(store)
 }
 
 async function bootSurface(
   store = memoryStore(),
   fs = memoryFs({}),
 ): Promise<BootedApp> {
-  app = await boot({ host: { fs, store }, bundle: bundleV2 })
+  app = await boot({ host: { fs, store }, bundle: bundle })
   host = document.createElement('div')
   Object.defineProperty(host, 'clientWidth', { configurable: true, value: 1280 })
   Object.defineProperty(host, 'clientHeight', { configurable: true, value: 800 })
@@ -84,8 +81,7 @@ describe('settings 插件', () => {
     await waitFor(() => document.querySelector<HTMLInputElement>('[data-setting="demo.on"] input')!.checked)
     expect(await first.ctx.settings.get<boolean>('demo.on')).toBe(true)
 
-    await app?.dispose()
-    app = null
+    await stopSurface()
 
     const second = await bootApp(store)
     expect(await second.ctx.settings.get<boolean>('demo.on')).toBe(true)
@@ -105,7 +101,10 @@ describe('settings 插件', () => {
 
     panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
     expect(booted.ctx.settings.isOpen).toBe(false)
-    expect(document.querySelector('.skein-settings')).toBeNull()
+    expect(
+      document.querySelector<HTMLElement>('.skein-settings')?.closest<HTMLElement>('.skein-stage-item')
+        ?.hidden,
+    ).toBe(true)
   })
 
   it('第三方插件可以注册自己的分区、number/select/自定义控件，值会广播', async () => {
@@ -151,6 +150,11 @@ describe('settings 插件', () => {
     }
     const custom: SkeinBundle = { name: 'test', entries: [...bundle.entries, { plugin: demo }] }
     app = await boot({ host: { fs: memoryFs({}), store: memoryStore() }, bundle: custom })
+    host = document.createElement('div')
+    Object.defineProperty(host, 'clientWidth', { configurable: true, value: 1280 })
+    Object.defineProperty(host, 'clientHeight', { configurable: true, value: 800 })
+    document.body.append(host)
+    app.ctx.stage.mount(host)
 
     await app.ctx.commands.run({ plugin: 'settings', name: 'open' })
     const section = document.querySelector('[data-section="demo-plugin"]')
@@ -187,7 +191,7 @@ describe('settings 插件', () => {
   })
 })
 
-describe('settings 面板节点化（v2）', () => {
+describe('settings 面板节点化（）', () => {
   it('打开设置创建 surface 节点而不是浮层；关闭只隐藏节点和 DOM', async () => {
     const booted = await bootSurface()
     booted.ctx.settings.section({

@@ -4,7 +4,9 @@
   "type": "module",
   "description": "storage provider：唯一碰 vault fs 的插件。",
   "sideEffects": false,
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

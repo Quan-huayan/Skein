@@ -2,9 +2,11 @@
   "name": "@skein/plugin-status",
   "version": "0.0.0",
   "type": "module",
-  "description": "Flowing UI 状态栏：screen 树里的 statusbar 容器，插件把状态项注册为 status 子节点。",
+  "description": "状态栏：承载待办 / 日程等状态贡献，固定在工作区底部。",
   "sideEffects": false,
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -19,10 +21,16 @@
   },
   "peerDependencies": {
     "@skein/protocol": "workspace:*",
-    "cordis": "^4.0.0-rc.13"
+    "cordis": "^4.0.0-rc.13",
+    "@skein/plugin-protocols": "workspace:*"
   },
   "devDependencies": {
     "@skein/protocol": "workspace:*",
-    "cordis": "4.0.0-rc.13"
+    "cordis": "4.0.0-rc.13",
+    "@skein/host": "workspace:*",
+    "@skein/plugin-commands": "workspace:*",
+    "@skein/plugin-screen": "workspace:*",
+    "@skein/plugin-storage-fs": "workspace:*",
+    "@skein/plugin-protocols": "workspace:*"
   }
 }

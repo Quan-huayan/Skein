@@ -83,7 +83,7 @@ export interface NodeProtocolRole {
   /** surface role：默认层序 / 放置 / 能力声明。 */
   surface?: SurfaceFamily
   a11y?(node: NodeRecord): { label: string; role?: string }
-  /** v2：直接执行；不再经命令表。 */
+  /** ：直接执行；不再经命令表。 */
   activate?(node: NodeRecord): Promise<void> | void
   destroy?(node: NodeRecord, context: ProtocolRenderContext): void
   /**

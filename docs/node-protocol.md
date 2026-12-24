@@ -116,7 +116,7 @@ toolbar：按 shortcut 请求这个节点
 | 5 | 现有插件迁回 | 笔记、editor、搜索、PDF、宏等逐个改为协议，旧实现删除 |
 | 6 | 清理 | 删除旧 Node / WorkspaceDoc / RoleAdapter by type / edges / children 等 |
 
-### 7.3 当前进度（2026-12-18）
+### 7.3 当前进度
 
 - 已加 target type：`NodeRecord { id, owner, data }`、`PluginId`、`NodeData`（JSON）。
 - 已加必需核心插件 `@skein/plugin-protocols`（`ctx.protocols`）：
@@ -125,7 +125,7 @@ toolbar：按 shortcut 请求这个节点
   - `resolve(node)` / `interpret(node, role)`：core 不猜协议、不存协议；
   - 注册表按 owner 隔离、支持多协议、注销 owner 会清掉它的协议。
 - 节点 store `ctx.nodes`：`spawn` 时绑定 owner，owner 不可变；`update` / `remove` 只有 owner 能做；节点记录持久化在 vault 的 `.skein/nodes.json`，重启后恢复。
-- 7 个协议核心测试通过；workbench / note / label / entry / markdown-view / search 共 26 个测试；全量 48 个文件 / 249 用例通过。主 dev app 已切到 v2 bundle：node 节点自动扫描、只读/基础编辑、label md 说明、entry 外部打开、workbench 平移缩放和搜索面板都已落地。
+- 迁移已完成：工作台、note / block / label / entry / relation / pdf / macro 协议、stage / surface、Flowing UI、搜索、设置与全部面板都已落地；旧 UI / 旧 Node 模型与兼容层已删除。当前结构与测试见 [architecture.md](architecture.md) 与 [stage.md](stage.md)。
 
 ## 8. 待落地的实现细节
 

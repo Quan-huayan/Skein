@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { boot, type BootedApp } from '@skein/host'
 import { memoryFs, memoryStore, type StorageLike } from '@skein/host/dev'
-import { bundle } from '@skein/bundle-default'
-import { bundle as bundleV2 } from '@skein/bundle-v2'
+import { bundle } from '@skein/bundle'
 import { VaultManager } from '../src/vaults.js'
 import { registerVaultUi } from '../src/vault-ui.js'
 
@@ -56,10 +55,11 @@ describe('仓库面板', () => {
     Object.defineProperty(dom, 'clientWidth', { configurable: true, value: 1280 })
     Object.defineProperty(dom, 'clientHeight', { configurable: true, value: 800 })
     document.body.append(dom)
-    app.ctx.ui.mount(dom)
+    app.ctx.stage.mount(dom)
     registerVaultUi(app.ctx, manager, async (id) => {
       switched.push(id)
     })
+    await new Promise((resolve) => setTimeout(resolve, 20))
 
     await app.ctx.commands.run({ plugin: 'vaults', name: 'switch' })
     await waitFor(() => document.querySelector('.skein-vaults') !== null)
@@ -74,9 +74,9 @@ describe('仓库面板', () => {
     expect(switched[0]).toBe(manager.list()[1]!.id)
   })
 
-  it('v2 面板是 stage surface：关闭保留节点 / DOM，重新打开复用', async () => {
+  it('面板是 stage surface：关闭保留节点 / DOM，重新打开复用', async () => {
     const manager = await VaultManager.create({ storage: memoryStorage() })
-    app = await boot({ host: { fs: memoryFs(), store: memoryStore() }, bundle: bundleV2 })
+    app = await boot({ host: { fs: memoryFs(), store: memoryStore() }, bundle })
     dom = document.createElement('div')
     Object.defineProperty(dom, 'clientWidth', { configurable: true, value: 1280 })
     Object.defineProperty(dom, 'clientHeight', { configurable: true, value: 800 })

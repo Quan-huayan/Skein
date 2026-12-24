@@ -33,7 +33,7 @@ pnpm dev
 
 打开 <http://127.0.0.1:5173/?vault=calculus&no-intro>。
 
-`?vault=calculus` 会把 `vaults/calculus/` 的 Markdown、`workspace.json` 与 `.skein/ids.json` 装进浏览器 localStorage；`no-intro` 跳过开场动画。这个模式只用于开发和演示，数据仍在浏览器里。
+`?vault=calculus` 会把 `vaults/calculus/` 的 Markdown 与 `.skein/nodes.json` 装进浏览器 localStorage；`no-intro` 跳过开场动画。这个模式只用于开发和演示，数据仍在浏览器里。
 
 ### Tauri（真实桌面应用）
 
@@ -50,16 +50,15 @@ Windows 原生构建同理，先设置 `SKEIN_VAULT` 再启动或打包。Tauri 
 
 ```text
 vaults/calculus/
-├── .skein/ids.json       # 路径 ↔ UUID，卡片 ref 靠它解析
-├── notes/*.md            # 28 篇纯 Markdown 笔记
-└── workspace.json        # 画布、卡片位置、连接短语、边
+├── .skein/nodes.json     # note / relation / workbench / editor 节点图
+└── notes/*.md            # 28 篇纯 Markdown 笔记
 ```
 
-`notes/` 里每篇笔记都以一级标题开头，正文包含定义、公式（KaTeX）、表格、callout 与 `[[wikilink]]`。笔记之间的链接与画布上的边是两套独立数据：删掉 `workspace.json` 只会丢布局，笔记仍在；反过来，删掉笔记文件后画布会留下占位卡片。
+`notes/` 里每篇笔记都以一级标题开头，正文包含定义、公式（KaTeX）、表格、callout 与 `[[wikilink]]`。笔记之间的链接与画布上的边是两套独立数据：删掉 `nodes.json` 只会丢布局与显式关系，笔记仍在；反过来，删掉笔记文件后画布会留下占位卡片。
 
 ## 重新生成布局
 
-笔记正文是手写的；卡片坐标、UUID 与边由脚本生成：
+笔记正文是手写的；卡片坐标、节点 id、连接短语与边由脚本生成：
 
 ```bash
 node scripts/build-demo-vault.mjs
@@ -73,18 +72,18 @@ node scripts/build-demo-vault.mjs
 - 所有 `[[wikilink]]` 必须能解析到某篇笔记；
 - 连接端点必须存在，同一对节点不能重复连接。
 
-生成是确定性的：同一份笔记重复运行会得到相同的 UUID 与 `workspace.json`。
+生成是确定性的：同一份笔记重复运行会得到相同的节点 id 与 `nodes.json`。
 
 ## 测试
 
 ```bash
-pnpm vitest run packages/host/test/demo-vault.spec.ts
+pnpm vitest run apps/dev/test/demo.spec.ts
 ```
 
 测试会把整个 vault 读进内存文件系统，真正启动默认 bundle，然后断言：
 
 - 28 个 note 节点都能解析到文件，画布上没有 missing 卡片；
-- 10 个连接短语与 37 条边都在 doc 里；
+- 10 个连接短语与 37 条边都在节点图里；
 - 所有 wikilink 都能解析；
 - 所有画布节点不重叠且位于设计视口内。
 

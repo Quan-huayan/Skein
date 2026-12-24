@@ -4,7 +4,7 @@ import { memoryFs, memoryStore } from '@skein/host/dev'
 import type { SkeinBundle } from '@skein/protocol'
 import storage from '@skein/plugin-storage-fs'
 import protocols from '@skein/plugin-protocols'
-import screen from '@skein/plugin-screen-v2'
+import screen from '@skein/plugin-screen'
 import markdownView from '@skein/plugin-markdown-view'
 import label from '@skein/plugin-label'
 import relation from '../src/index.js'
@@ -52,7 +52,7 @@ afterEach(async () => {
   app = null
 })
 
-describe('v2 连接短语', () => {
+describe('连接短语', () => {
   it('关系节点引用两端，workbench 绘出两条边；形态切换与删除同步', async () => {
     await bootRelation()
     const a = app!.ctx.labels.create('极限')

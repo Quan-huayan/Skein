@@ -21,7 +21,7 @@ import {
 	type ViewUpdate,
 	WidgetType,
 } from "@codemirror/view";
-import type { NoteAssets } from "@skein/plugin-text";
+import type { NoteAssets } from "@skein/plugin-text/contract";
 import { hydrateMarkdown, renderMarkdown } from "@skein/plugin-text/markdown";
 
 export interface LivePreviewHooks {

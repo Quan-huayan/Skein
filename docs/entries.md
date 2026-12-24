@@ -1,6 +1,6 @@
 # 入口
 
-> v2 重写中：主 app 已改用 [`@skein/plugin-entry-v2`](../packages/plugin-entry-v2/src/index.ts)，节点只存 owner/data，协议实现 card / row / shortcut 和直接 activate；provider API 保留。v2 app 暂时只有顶栏「添加入口」输入，没有旧入口面板；下面关于面板、连线和收纳槽的说明对应 legacy 插件。
+> 入口由 [`@skein/plugin-entry`](../packages/plugin-entry/src/index.ts) 实现；节点只存 owner/data，协议实现 card / row / shortcut 和直接 activate；管理面板与顶栏创建 popover 都由插件自己提供。
 
 入口（`@skein/plugin-entry`）把别的软件的入口变成 Skein 里的节点。它不是一个固定侧栏，也不是只能放网址的收藏夹：入口和笔记、连接短语一样，可以拖动、连线、放进收纳槽或拖进顶栏变成按钮。
 
@@ -30,29 +30,29 @@
 
 ```json
 {
-  "type": "entry",
-  "label": "Notion",
-  "state": {
-    "entry": {
-      "icon": "N",
-      "tone": "slate",
-      "description": "项目主页",
-      "action": { "kind": "url", "url": "https://www.notion.so/" }
-    }
+  "id": "entry-…",
+  "owner": "entry",
+  "data": {
+    "kind": "entry",
+    "title": "Notion",
+    "icon": "N",
+    "tone": "slate",
+    "description": "项目主页",
+    "action": { "kind": "url", "url": "https://www.notion.so/" }
   }
 }
 ```
 
-`label` 是标题，`state.entry.action` 是动作。`action.kind` 是入口类型；内置类型是 `url`。节点不保存任何外部状态，也不要求服务在线。
+`data.title` 是标题，`data.action` 是动作。`action.kind` 是入口类型；内置类型是 `url`。节点不保存任何外部状态，也不要求服务在线。
 
 ## 给它加一种入口
 
 入口执行层是开放注册表。插件可以注入 `entries`，注册自己的动作类型，再把入口放进画布：
 
 ```ts
-ctx.inject(['entries'], (sub) => {
+ctx.inject(['entryNodes'], (sub) => {
   sub.effect(() =>
-    sub.entries.registerProvider({
+    sub.entryNodes.registerProvider({
       kind: 'my-app',
       label: '我的软件',
       async open(action) {
@@ -62,7 +62,7 @@ ctx.inject(['entries'], (sub) => {
     }),
   )
 
-  void sub.entries.add({
+  void sub.entryNodes.add({
     title: '打开我的软件',
     icon: 'M',
     action: { kind: 'my-app', target: 'daily' },
@@ -74,13 +74,13 @@ ctx.inject(['entries'], (sub) => {
 
 | 方法 | 作用 |
 |---|---|
-| `ctx.entries.add(draft)` | 校验动作并放到画布 |
-| `ctx.entries.update(id, patch)` | 改标题 / 图标 / 说明 / 动作 |
-| `ctx.entries.remove(id)` | 删入口节点和它两端的边 |
-| `ctx.entries.open(id)` | 调用对应 provider |
-| `ctx.entries.list()` / `get(id)` | 读取入口 |
-| `ctx.entries.registerProvider({ kind, label, open })` | 注册一种入口类型，返回注销函数 |
-| `ctx.entries.providers()` | 列出已注册类型 |
+| `ctx.entryNodes.add(draft)` | 校验动作并放到画布 |
+| `ctx.entryNodes.update(id, patch)` | 改标题 / 图标 / 说明 / 动作 |
+| `ctx.entryNodes.remove(id)` | 删入口节点和它两端的边 |
+| `ctx.entryNodes.open(id)` | 调用对应 provider |
+| `ctx.entryNodes.list()` / `get(id)` | 读取入口 |
+| `ctx.entryNodes.registerProvider({ kind, label, open })` | 注册一种入口类型，返回注销函数 |
+| `ctx.entryNodes.providers()` | 列出已注册类型 |
 
 插件没有加载或类型未注册时，入口节点本身仍在，只是打不开；命令会 toast 出原因。这是有意的：数据自足，执行能力可以晚到。
 
@@ -88,8 +88,8 @@ ctx.inject(['entries'], (sub) => {
 
 | 命令 | 参数 | 作用 |
 |---|---|---|
-| `entry.panel` | — | 打开入口面板（顶栏贡献） |
-| `entry.open` | `{ id }` | 打开画布上的入口节点 |
+| `entry.panel` | — | 打开入口管理面板（stage surface） |
+| `entry.open` | — | 打开添加入口 popover |
 
 `entry.open` 被节点点击、快捷键和宏共用。
 

@@ -4,7 +4,9 @@
   "type": "module",
   "description": "日程管理：vault 内持久化日程、议程面板与状态栏下一项。",
   "sideEffects": false,
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

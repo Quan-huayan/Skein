@@ -1,13 +1,39 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { boot, type BootedApp } from '@skein/host'
 import { memoryFs, memoryStore } from '@skein/host/dev'
-import { bundle } from '@skein/bundle-default'
-import type {} from '../src/index.js'
+import type { SkeinBundle } from '@skein/protocol'
+import storage from '@skein/plugin-storage-fs'
+import protocols from '@skein/plugin-protocols'
+import commands from '@skein/plugin-commands'
+import screen from '@skein/plugin-screen'
+import note from '@skein/plugin-note'
+import markdownView from '@skein/plugin-markdown-view'
+import workbench from '@skein/plugin-workbench'
+import pointer from '@skein/plugin-pointer'
+import stage from '@skein/plugin-stage'
+import { bundle as appBundle } from '@skein/bundle'
+import macro from '../src/index.js'
 
 let app: BootedApp | null = null
-let dom: HTMLElement | null = null
+let host: HTMLElement | null = null
 
-async function waitFor(check: () => boolean, timeoutMs = 3000): Promise<void> {
+const bundle: SkeinBundle = {
+  name: 'macro-test',
+  entries: [
+    { plugin: storage, isolate: 'fs', required: true },
+    { plugin: protocols, required: true },
+    { plugin: commands, required: true },
+    { plugin: screen, required: true },
+    { plugin: markdownView, required: true },
+    { plugin: note, required: true },
+    { plugin: pointer, required: true },
+    { plugin: workbench, required: true },
+    { plugin: stage, required: true },
+    { plugin: macro, required: true },
+  ],
+}
+
+async function waitFor(check: () => boolean, timeoutMs = 2000): Promise<void> {
   const started = Date.now()
   while (!check()) {
     if (Date.now() - started > timeoutMs) throw new Error('等待超时')
@@ -15,93 +41,180 @@ async function waitFor(check: () => boolean, timeoutMs = 3000): Promise<void> {
   }
 }
 
-async function bootUi(): Promise<void> {
-  app = await boot({ host: { fs: memoryFs({}), store: memoryStore() }, bundle })
-  await app.ctx.workspace.flush()
-  dom = document.createElement('div')
-  Object.defineProperty(dom, 'clientWidth', { configurable: true, value: 1280 })
-  Object.defineProperty(dom, 'clientHeight', { configurable: true, value: 800 })
-  document.body.append(dom)
-  app.ctx.ui.mount(dom)
-}
-
-const noteCount = (): number =>
-  Object.values(app!.ctx.workspace.doc().nodes).filter((node) => node.type === 'note').length
-
 afterEach(async () => {
-  dom?.remove()
+  app?.ctx.stage?.unmount()
+  host?.remove()
+  host = null
+  document.querySelectorAll('.skein-screen').forEach((element) => element.remove())
   await app?.dispose()
   app = null
-  dom = null
-  document.body.replaceChildren()
 })
 
-describe('宏系统', () => {
-  it('命令节点放到画布后可运行、可克隆', async () => {
-    await bootUi()
-    const entry = app!.ctx.commands.contributions('topbar').find((item) => item.ref.name === 'create')!
-    const commandNode = await app!.ctx.macro.placeCommand(entry.ref, entry.contribution)
-    expect(commandNode.id).toContain('command-text-create')
-    await waitFor(() => document.querySelector('.skein-command-clone') !== null)
-    expect(document.querySelector<HTMLButtonElement>('.skein-command-clone')?.title).toBe('克隆功能节点')
-    const before = noteCount()
-    await app!.ctx.macro.runNode(commandNode.id)
-    expect(noteCount()).toBe(before + 1)
+describe('宏', () => {
+  it('宏 / 命令节点按节点保存，命令步骤与笔记步骤都能执行', async () => {
+    app = await boot({ host: { fs: memoryFs({}), store: memoryStore() }, bundle })
+    let calls = 0
+    app.ctx.commands.register({ plugin: 'test', name: 'ping' }, () => {
+      calls += 1
+    })
+    const macro = await app.ctx.macro.createMacro('测试宏', [
+      { id: 'step-1', kind: 'command', command: { plugin: 'test', name: 'ping' } },
+    ])
+    expect(app.ctx.nodes.list('macro').some((node) => node.id === macro.id)).toBe(true)
+    expect(app.ctx.workbench.items().some((item) => item.node === macro.id)).toBe(true)
+    await app.ctx.macro.runNode(macro.id)
+    expect(calls).toBe(1)
+    expect(app.ctx.macro.functionalNodes()).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: macro.id, type: 'macro', steps: 1 })]),
+    )
+    expect(app.ctx.macro.getMacro(macro.id)?.name).toBe('测试宏')
 
-    const cloned = await app!.ctx.macro.cloneNode(commandNode.id)
-    expect(cloned).not.toBeNull()
-    expect(cloned?.id).not.toBe(commandNode.id)
-    expect(cloned?.ref).toEqual(commandNode.ref)
-    await app!.ctx.macro.runNode(cloned!.id)
-    expect(noteCount()).toBe(before + 2)
-  })
-
-  it('笔记模板步骤新建节点；宏可保存为模板并按模板新建', async () => {
-    await bootUi()
-    const macro = await app!.ctx.macro.createMacro('周报', [
+    const noteMacro = await app.ctx.macro.createMacro('写笔记', [
       {
-        id: 'step-note',
+        id: 'step-2',
         kind: 'note',
-        title: '周报 {{date}}',
-        source: '# {{title}}\n\n## 本周\n\n- \n',
-        open: false,
+        title: '宏创建的笔记',
+        source: '# {{title}}\n\n{{date}}\n',
       },
     ])
-    expect(macro.type).toBe('macro')
-    await waitFor(() => document.querySelector('.skein-macro-card') !== null)
-    await app!.ctx.macro.runNode(macro.id)
-    const note = Object.values(app!.ctx.workspace.doc().nodes).find(
-      (node) => node.type === 'note',
-    )
-    const noteId = note && note.ref && 'id' in note.ref ? note.ref.id : ''
-    expect(noteId).toBeTruthy()
-    const view = app!.ctx.notes.note(noteId)
-    expect(view?.title).toMatch(/^周报 \d{4}-\d{2}-\d{2}$/)
+    await app.ctx.macro.runNode(noteMacro.id)
+    const created = app.ctx.noteNodes
+      .list()
+      .find((record) => (record.data as { path?: string }).path?.includes('宏创建的笔记'))
+    expect(created).toBeTruthy()
+    const doc = await app.ctx.noteNodes.read(created!.id)
+    expect(doc?.source).toContain('# 宏创建的笔记')
+  })
 
-    const template = await app!.ctx.macro.saveTemplate(macro.id)
-    expect(app!.ctx.macro.templates()).toHaveLength(1)
-    const fromTemplate = await app!.ctx.macro.createFromTemplate(template.id, '新周报')
-    expect(fromTemplate?.label).toBe('新周报')
-    expect(app!.ctx.macro.templates()[0]?.steps).toHaveLength(1)
-
-    await app!.ctx.commands.run({ plugin: 'macro', name: 'open' })
-    await waitFor(() => document.querySelector('.skein-macro-panel') !== null)
-    expect(document.querySelector('.skein-macro-panel')?.textContent).toContain('周报')
-    const edit = [...document.querySelectorAll<HTMLButtonElement>('.skein-macro-action')].find(
-      (button) => button.textContent === '编辑',
-    )
-    edit!.click()
-    await waitFor(() => document.querySelector('.skein-macro-editor-panel') !== null)
-    // 在编辑器里加一个笔记模板步骤并保存，验证 UI 路径也走同一套 updateMacro。
-    const addNote = document.querySelectorAll<HTMLElement>('.skein-macro-editor-panel .skein-macro-add')[1]
-    addNote!.querySelector<HTMLInputElement>('input[type="text"]')!.value = '第二个模板'
-    addNote!.querySelector<HTMLButtonElement>('button')!.click()
-    document.querySelector<HTMLButtonElement>('.skein-macro-save')!.click()
-    await waitFor(() => document.querySelector('.skein-macro-editor-panel') === null)
-    await waitFor(() => {
-      const node = Object.values(app!.ctx.workspace.doc().nodes).find((entry) => entry.id === macro.id)
-      const state = node?.state?.macro as { steps?: unknown[] } | undefined
-      return state?.steps?.length === 2
+  it('宏模板保存 / 列表 / 从模板创建；命令节点可放到画布', async () => {
+    app = await boot({ host: { fs: memoryFs({}), store: memoryStore() }, bundle })
+    app.ctx.commands.register({ plugin: 'test', name: 'hello' }, () => undefined, {
+      label: '测试命令',
+      icon: '★',
+      placement: 'topbar',
+      order: 999,
     })
+    const macro = await app.ctx.macro.createMacro('模板宏', [
+      { id: 'step-1', kind: 'command', command: { plugin: 'test', name: 'hello' } },
+    ])
+    const template = await app.ctx.macro.saveTemplate(macro.id)
+    expect(app.ctx.macro.templates()).toHaveLength(1)
+    expect(await app.ctx.storage.read('.skein/macros.json')).not.toBeNull()
+    const copy = await app.ctx.macro.createFromTemplate(template.id, '模板副本')
+    expect(copy).not.toBeNull()
+    expect(app.ctx.macro.functionalNodes().filter((node) => node.type === 'macro')).toHaveLength(2)
+    await app.ctx.macro.removeTemplate(template.id)
+    expect(app.ctx.macro.templates()).toHaveLength(0)
+
+    const placed = await app.ctx.macro.placeCommand({ plugin: 'test', name: 'hello' }, {
+      label: '测试命令',
+      icon: '★',
+      placement: 'topbar',
+      order: 999,
+    })
+    expect(app.ctx.workbench.items().some((item) => item.node === placed.id)).toBe(true)
+    expect(app.ctx.macro.functionalNodes().some((node) => node.type === 'command' && node.label === '测试命令')).toBe(true)
+  })
+
+  it('宏节点协议渲染 card / shortcut，并可打开宏面板', async () => {
+    app = await boot({ host: { fs: memoryFs({}), store: memoryStore() }, bundle })
+    const macro = await app.ctx.macro.createMacro('协议宏', [
+      { id: 'step-1', kind: 'command', command: { plugin: 'test', name: 'missing' } },
+    ])
+    const record = app.ctx.nodes.get(macro.id)!
+    const card = app.ctx.protocols.interpret(record, 'card')
+    expect(card?.protocol.id).toBe('macro')
+    const element = document.createElement('div')
+    card?.role.render?.(record, { node: record, role: 'card', element })
+    expect(element.textContent).toContain('协议宏')
+    expect(element.querySelector('.skein-macro-card-icon')?.textContent).toBe('⌘')
+    const shortcut = app.ctx.protocols.interpret(record, 'shortcut')
+    const shortcutEl = document.createElement('div')
+    shortcut?.role.render?.(record, { node: record, role: 'shortcut', element: shortcutEl })
+    expect(shortcutEl.textContent).toContain('协议宏')
+
+    host = document.createElement('div')
+    Object.defineProperty(host, 'clientWidth', { configurable: true, value: 1280 })
+    Object.defineProperty(host, 'clientHeight', { configurable: true, value: 800 })
+    document.body.append(host)
+    app.ctx.stage.mount(host)
+    await app.ctx.commands.run({ plugin: 'macro', name: 'open' })
+    await waitFor(() => document.querySelector('.skein-macro-panel') !== null)
+    expect(document.querySelector('.skein-macro-panel')?.textContent).toContain('协议宏')
+  })
+
+  it('宏面板是 stage surface：关闭保留节点 / DOM，插件热拔插后恢复', async () => {
+    app = await boot({ host: { fs: memoryFs({}), store: memoryStore() }, bundle: appBundle })
+    await app.ctx.settings.set('plugin.macro', true)
+    await waitFor(() => app!.ctx.get('macro', false) !== undefined)
+    const macro = await app.ctx.macro.createMacro('面板验收宏', [
+      { id: 'step-1', kind: 'command', command: { plugin: 'test', name: 'missing' } },
+    ])
+    host = document.createElement('div')
+    Object.defineProperty(host, 'clientWidth', { configurable: true, value: 1280 })
+    Object.defineProperty(host, 'clientHeight', { configurable: true, value: 800 })
+    document.body.append(host)
+    app.ctx.stage.mount(host)
+
+    await app.ctx.commands.run({ plugin: 'macro', name: 'open' })
+    await waitFor(() => document.querySelector('.skein-macro-panel') !== null)
+    expect(document.querySelector('.skein-screen-overlay')).toBeNull()
+    expect(app.ctx.nodes.get('macro-panel')?.data).toMatchObject({ kind: 'macro-panel', open: true })
+    const wrapper = document.querySelector<HTMLElement>('.skein-stage-item[data-node-id="macro-panel"]')!
+    const panel = wrapper.querySelector<HTMLElement>('.skein-macro-panel')!
+    expect(panel.textContent).toContain('面板验收宏')
+
+    panel.querySelector<HTMLButtonElement>('.skein-macro-close')!.click()
+    await waitFor(() => wrapper.hidden === true)
+    expect(app.ctx.nodes.get('macro-panel')).not.toBeNull()
+    expect(wrapper.querySelector('.skein-macro-panel')).toBe(panel)
+    await app.ctx.commands.run({ plugin: 'macro', name: 'open' })
+    await waitFor(() => wrapper.hidden === false)
+    expect(document.querySelector('.skein-macro-panel')).toBe(panel)
+
+    const edit = [...panel.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent === '编辑',
+    )!
+    edit.click()
+    await waitFor(() => document.querySelector('.skein-macro-editor-panel') !== null)
+    expect(document.querySelector('.skein-screen-overlay')).toBeNull()
+    expect(app.ctx.nodes.get('macro-editor-panel')?.data).toMatchObject({
+      kind: 'macro-editor-panel',
+      open: true,
+      macroId: macro.id,
+    })
+    const editorWrapper = document.querySelector<HTMLElement>(
+      '.skein-stage-item[data-node-id="macro-editor-panel"]',
+    )!
+    const editorPanel = editorWrapper.querySelector<HTMLElement>('.skein-macro-editor-panel')!
+    expect(editorPanel.querySelector<HTMLInputElement>('.skein-macro-field input')?.value).toBe('面板验收宏')
+    editorPanel.querySelector<HTMLButtonElement>('.skein-macro-close')!.click()
+    await waitFor(() => editorWrapper.hidden === true)
+    expect(app.ctx.nodes.get('macro-editor-panel')).not.toBeNull()
+
+    edit.click()
+    await waitFor(() => editorWrapper.hidden === false)
+    expect(editorWrapper.querySelector('.skein-macro-editor-panel')).not.toBeNull()
+    expect(editorWrapper.querySelector<HTMLInputElement>('.skein-macro-field input')?.value).toBe('面板验收宏')
+
+    await app.ctx.settings.set('plugin.macro', false)
+    await waitFor(() => document.querySelector('.skein-stage-item[data-node-id="macro-panel"].is-missing') !== null)
+    await waitFor(() => document.querySelector('.skein-stage-item[data-node-id="macro-editor-panel"].is-missing') !== null)
+    expect(app.ctx.nodes.get('macro-panel')?.data).toMatchObject({ open: true })
+    expect(app.ctx.nodes.get('macro-editor-panel')?.data).toMatchObject({ open: true, macroId: macro.id })
+    await app.ctx.settings.set('plugin.macro', true)
+    await waitFor(() => {
+      const restored = document.querySelector<HTMLElement>('.skein-stage-item[data-node-id="macro-panel"]')
+      const restoredEditor = document.querySelector<HTMLElement>(
+        '.skein-stage-item[data-node-id="macro-editor-panel"]',
+      )
+      return (
+        restored?.hidden === false &&
+        restored.querySelector('.skein-macro-panel') !== null &&
+        restoredEditor?.hidden === false &&
+        restoredEditor.querySelector('.skein-macro-editor-panel') !== null
+      )
+    })
+    expect(document.querySelector('.skein-macro-panel')?.textContent).toContain('面板验收宏')
   })
 })

@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { boot, type BootedApp } from '@skein/host'
 import { memoryFs, memoryStore } from '@skein/host/dev'
-import { bundle } from '@skein/bundle-default'
-import { bundle as bundleV2 } from '@skein/bundle-v2'
+import { bundle } from '@skein/bundle'
 import type {} from '../src/index.js'
 import type {} from '@skein/plugin-status'
 
@@ -19,12 +18,14 @@ async function waitFor(check: () => boolean, timeoutMs = 3000): Promise<void> {
 
 async function bootUi(): Promise<void> {
   app = await boot({ host: { fs: memoryFs({}), store: memoryStore() }, bundle })
-  await app.ctx.workspace.flush()
+  await app.ctx.settings.set('plugin.schedule', true)
+  await app.ctx.settings.set('plugin.status', true)
+  await waitFor(() => app!.ctx.get('schedule', false) !== undefined && app!.ctx.get('status', false) !== undefined)
   dom = document.createElement('div')
   Object.defineProperty(dom, 'clientWidth', { configurable: true, value: 1280 })
   Object.defineProperty(dom, 'clientHeight', { configurable: true, value: 800 })
   document.body.append(dom)
-  app.ctx.ui.mount(dom)
+  app.ctx.stage.mount(dom)
 }
 
 afterEach(async () => {
@@ -37,7 +38,7 @@ afterEach(async () => {
 })
 
 async function bootSurface(plugin: string): Promise<void> {
-  app = await boot({ host: { fs: memoryFs({}), store: memoryStore() }, bundle: bundleV2 })
+  app = await boot({ host: { fs: memoryFs({}), store: memoryStore() }, bundle: bundle })
   await app.ctx.settings.set(`plugin.${plugin}`, true)
   await waitFor(() => app!.ctx.get(plugin, false) !== undefined)
   dom = document.createElement('div')
@@ -64,14 +65,14 @@ describe('日程插件', () => {
     await app!.ctx.commands.run({ plugin: 'schedule', name: 'open' })
     await waitFor(() => document.querySelector('.skein-schedule-panel') !== null)
     expect(document.querySelector('.skein-schedule-panel')?.textContent).toContain('组会')
-    expect(app!.ctx.workspace.doc().nodes['status-schedule']?.type).toBe('status')
+    expect(app!.ctx.nodes.get('status-schedule')?.owner).toBe('status')
     const updated = await app!.ctx.schedule.update(event.id, { title: '周会' })
     expect(updated?.title).toBe('周会')
     await app!.ctx.schedule.remove(event.id)
     expect(app!.ctx.schedule.list()).toHaveLength(0)
   })
 
-  it('v2 面板是 stage surface：关闭保留节点 / DOM，插件热拔插后恢复', async () => {
+  it('面板是 stage surface：关闭保留节点 / DOM，插件热拔插后恢复', async () => {
     await bootSurface('schedule')
     const ctx = app!.ctx
     await ctx.schedule.add({ title: '组会', start: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString() })

@@ -1,12 +1,6 @@
 import { Service, type Context } from 'cordis'
-import type {
-  Meta,
-  Node,
-  ScreenNodeMount,
-  Settings,
-  UI,
-  Workspace,
-} from '@skein/protocol'
+import type { NodeData, NodeId, NodeRecord } from '@skein/protocol'
+import type { NodeProtocolRole } from '@skein/plugin-protocols'
 
 /** 一个状态项的可渲染内容；贡献者可以在内部更新，不必重建节点。 */
 export interface StatusItemHandle {
@@ -37,7 +31,7 @@ export interface StatusService {
   remove(): Promise<void>
   /** 让所有已挂载的状态项刷新一次。 */
   refresh(): void
-  /** v2 状态栏用：设置显隐；旧 status 插件由 settings 驱动，可不实现。 */
+  /**  状态栏用：设置显隐；旧 status 插件由 settings 驱动，可不实现。 */
   setVisible?(visible: boolean, notify?: boolean): void
 }
 
@@ -47,31 +41,32 @@ declare module 'cordis' {
   }
 }
 
+
 const STYLE_ID = 'skein-status-style'
 const CSS = `
+.skein-statusbar { position: relative; display: flex; align-items: center; box-sizing: border-box;
+  width: 100%; height: 100%; min-height: 30px; padding: 0 10px; color: var(--skein-text-muted);
+  background: color-mix(in srgb, var(--skein-bg-secondary) 92%, transparent);
+  border-top: 1px solid var(--skein-border); font: 11px/1 var(--skein-font-ui); pointer-events: auto;
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .skein-statusbar[hidden] { display: none !important; }
-.skein-statusbar { min-height: 30px; padding: 0 8px; z-index: 65; }
-.skein-statusbar-items { display: flex; align-items: center; gap: 2px; min-width: 0; flex: 1 1 auto;
-  overflow: hidden; }
-.skein-status-chip { display: inline-flex; align-items: center; gap: 6px; height: 24px;
-  padding: 0 8px; color: var(--skein-text-muted); background: transparent; border: 0;
-  border-radius: var(--skein-radius-s); font: 11px/1 var(--skein-font-ui); white-space: nowrap; }
-button.skein-status-chip { cursor: pointer; }
-button.skein-status-chip:hover { color: var(--skein-text); background: var(--skein-bg-hover); }
-button.skein-status-chip:focus-visible { outline: 2px solid var(--skein-accent); outline-offset: -2px; }
+.skein-statusbar-items { display: flex; align-items: center; gap: 2px; min-width: 0; flex: 1 1 auto; overflow: hidden; }
+.skein-statusbar .skein-status-chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px;
+  color: var(--skein-text-muted); background: transparent; border: 0; border-radius: var(--skein-radius-s);
+  font: 11px/1 var(--skein-font-ui); white-space: nowrap; }
+.skein-statusbar button.skein-status-chip { cursor: pointer; }
+.skein-statusbar button.skein-status-chip:hover { color: var(--skein-text); background: var(--skein-bg-hover); }
+.skein-statusbar button.skein-status-chip:focus-visible { outline: 2px solid var(--skein-accent); outline-offset: -2px; }
 .skein-status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--skein-accent); flex: none; }
-.skein-status-sep { width: 1px; height: 14px; margin: 0 4px; background: var(--skein-border); flex: none; }
-.skein-status-primary { color: var(--skein-text); font-weight: 550; }
 .skein-status-warning { color: var(--skein-warning); }
-.skein-status-muted { color: var(--skein-text-faint); }
 @media (max-width: 560px) {
   .skein-statusbar { min-height: 28px; padding: 0 4px; }
-  .skein-status-chip { padding: 0 6px; }
+  .skein-statusbar .skein-status-chip { padding: 0 6px; }
 }
 `
 
 let styleInjected = false
-function injectStyle(): void {
+const injectStyle = (): void => {
   if (styleInjected || typeof document === 'undefined') return
   styleInjected = true
   const style = document.createElement('style')
@@ -80,437 +75,388 @@ function injectStyle(): void {
   document.head.appendChild(style)
 }
 
-const STATUS_NODE_TYPE = 'status'
-const BAR_NODE_TYPE = 'statusbar'
-const BAR_ID = 'statusbar-main'
-const INSTALLED_KEY = 'status.installed'
-const VISIBLE_KEY = 'status.visible'
 const CONTRIBUTION_ID = /^[a-z0-9][a-z0-9._-]*$/i
+const STATUS_OWNER = 'status'
+const STATUS_BAR_ID = 'statusbar-main'
 
-const asRecord = (value: unknown): Record<string, unknown> =>
-  typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
-
-const asString = (value: unknown): string | undefined =>
-  typeof value === 'string' && value ? value : undefined
-
-const formatTime = (date = new Date()): string =>
-  date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
-
-interface MountedItem {
-  contributionId: string
-  handle: StatusItemHandle
-  wrapper: StatusItemHandle
+interface StatusbarData extends Record<string, unknown> {
+  kind: 'statusbar'
+  visible: boolean
+  items?: NodeId[]
 }
 
-/**
- * status 插件。
- *
- * Flowing UI 的约束在这里体现为：状态栏不是 app 壳的固定 div，而是 screenRoot
- * 下的 `statusbar` 节点；每个状态项是它的 `status` 子节点。插件只贡献渲染器，
- * 节点、顺序和存在性都进 workspace doc，因此换布局 / 删除 / 复制都走同一套数据。
- */
-export class StatusServiceImpl extends Service implements StatusService {
-  private readonly providerCtx: Context
+interface StatusItemData extends Record<string, unknown> {
+  kind: 'status-item'
+  contributionId: string
+  label: string
+  description?: string
+  order: number
+}
+
+const statusbarData = (record: NodeRecord | null | undefined): StatusbarData | null => {
+  if (!record || record.owner !== STATUS_OWNER) return null
+  if (record.data === null || typeof record.data !== 'object' || Array.isArray(record.data)) return null
+  const data = record.data as { kind?: unknown; visible?: unknown; items?: unknown }
+  if (data.kind !== 'statusbar') return null
+  return {
+    kind: 'statusbar',
+    visible: data.visible !== false,
+    ...(Array.isArray(data.items)
+      ? { items: data.items.filter((id): id is string => typeof id === 'string' && id.length > 0) }
+      : {}),
+  }
+}
+
+const statusItemData = (record: NodeRecord | null | undefined): StatusItemData | null => {
+  if (!record || record.owner !== STATUS_OWNER) return null
+  if (record.data === null || typeof record.data !== 'object' || Array.isArray(record.data)) return null
+  const data = record.data as Record<string, unknown>
+  if (data.kind !== 'status-item') return null
+  if (typeof data.contributionId !== 'string' || typeof data.label !== 'string' || typeof data.order !== 'number') return null
+  return {
+    kind: 'status-item',
+    contributionId: data.contributionId,
+    label: data.label,
+    ...(typeof data.description === 'string' ? { description: data.description } : {}),
+    order: data.order,
+  }
+}
+
+const statusItemId = (contributionId: string): NodeId => `status-${contributionId}`
+
+interface Mounted {
+  contributionId: string
+  handle: StatusItemHandle
+  element: HTMLElement
+}
+
+interface StageVisibility {
+  setSurfaceHidden(nodeId: NodeId, hidden: boolean): void
+}
+
+class StatusServiceImpl extends Service implements StatusService {
   private readonly contributionsById = new Map<string, StatusContribution>()
   private readonly registrationOrder: string[] = []
-  private readonly mounted = new Map<string, MountedItem>()
-  private bar: { nodeId: string; element: HTMLElement; childHost: HTMLElement } | null = null
+  private readonly mounted = new Map<string, Mounted>()
+  private bar: { element: HTMLElement; items: HTMLElement } | null = null
+  private host: HTMLElement | null = null
+  private stage: StageVisibility | null = null
+  private node: NodeRecord | null = null
   private visible = true
-  private installed: boolean | undefined
-  private ready = false
-  private chain: Promise<void> = Promise.resolve()
   private disposed = false
-  private readonly disposers: Array<() => void> = []
 
-  constructor(
-    ctx: Context,
-    private readonly workspace: Workspace,
-    private readonly ui: UI,
-    private readonly meta: Meta,
-    private readonly settings: Settings,
-  ) {
+  constructor(ctx: Context) {
     super(ctx, 'status')
-    this.providerCtx = ctx
+    this.node = this.ensureNode()
   }
 
-  async init(): Promise<void> {
-    injectStyle()
-    try {
-      this.installed = await this.meta.get<boolean>(INSTALLED_KEY)
-      this.visible = (await this.settings.get<boolean>(VISIBLE_KEY)) !== false
-    } catch {
-      this.installed = undefined
-      this.visible = true
+  private ensureNode(): NodeRecord {
+    const existing = this.ctx.nodes.list(STATUS_OWNER).find((record) => statusbarData(record) !== null)
+    if (existing) {
+      this.visible = statusbarData(existing)?.visible !== false
+      this.node = existing
+      return existing
     }
-    this.installTypes()
-    this.disposers.push(
-      this.ctx.on('app/ready', () => {
-        this.ready = true
-        void this.sync(false).catch((error: unknown) => this.ctx.logger.warn(error))
-      }),
-      this.ctx.on('workspace/applied', () => {
-        this.refresh()
-      }),
-      this.ctx.on('settings/changed', (event) => {
-        if (event.key !== VISIBLE_KEY) return
-        this.visible = event.value !== false
-        this.applyVisibility()
-      }),
-      this.ctx.on('ui/mounted', () => {
-        this.applyVisibility()
-      }),
-      this.ctx.on('plugins/changed', () => {
-        this.ready = true
-        void this.sync(false).catch((error: unknown) => this.ctx.logger.warn(error))
-      }),
+    const id = this.ctx.nodes.get(STATUS_BAR_ID) ? undefined : STATUS_BAR_ID
+    const record = this.ctx.nodes.spawn(
+      STATUS_OWNER,
+      { kind: 'statusbar', visible: this.visible } as NodeData,
+      id ? { id } : {},
     )
-    await this.sync(false).catch((error: unknown) => {
-      // 只读 workspace（冲突 / 损坏 doc）时不能因为状态栏写入失败而中断整个 app。
-      this.ctx.logger.warn(`状态栏初始化跳过：${String(error)}`)
-    })
+    this.node = record
+    this.visible = statusbarData(record)?.visible !== false
+    return record
   }
 
-  private installTypes(): void {
-    this.disposers.push(
-      this.ui.registerItemType(BAR_NODE_TYPE, { supports: ['statusbar'] }),
-      this.ui.registerRole(BAR_NODE_TYPE, 'statusbar', {
-        layout: 'overlay',
-        accept: ['status'],
-      }),
-      this.ui.registerItemType(STATUS_NODE_TYPE, { supports: ['status'] }),
-      this.ui.registerRole(STATUS_NODE_TYPE, 'status', {
-        render: () => undefined,
-        a11y: (node) => ({
-          label: `状态项：${node.label ?? ''}`,
-          role: 'status',
-        }),
-      }),
-      this.ui.registerScreenType(BAR_NODE_TYPE, (node) => this.mountBar(node)),
-      this.ui.registerScreenType(STATUS_NODE_TYPE, (node) => this.mountItem(node)),
-    )
+  init(): void {
+    this.node = this.ensureNode()
+    this.render()
+    this.applyVisibility()
   }
 
   register(contribution: StatusContribution): () => void {
-    if (!CONTRIBUTION_ID.test(contribution.id)) {
-      throw new Error(`状态项 id 非法：${contribution.id}`)
-    }
-    if (this.contributionsById.has(contribution.id)) {
-      throw new Error(`状态项重复注册：${contribution.id}`)
-    }
+    if (!CONTRIBUTION_ID.test(contribution.id)) throw new Error(`状态项 id 非法：${contribution.id}`)
+    if (this.contributionsById.has(contribution.id)) throw new Error(`状态项重复注册：${contribution.id}`)
     this.contributionsById.set(contribution.id, contribution)
     this.registrationOrder.push(contribution.id)
-    void this.sync(false).catch((error: unknown) => this.ctx.logger.warn(error))
+    this.render()
     return () => {
       if (this.contributionsById.get(contribution.id) !== contribution) return
       this.contributionsById.delete(contribution.id)
       const index = this.registrationOrder.indexOf(contribution.id)
       if (index >= 0) this.registrationOrder.splice(index, 1)
-      void this.sync(false).catch((error: unknown) => this.ctx.logger.warn(error))
+      this.removeMounted(contribution.id)
+      this.render()
     }
   }
 
   contributions(): StatusContribution[] {
-    return [...this.contributionsById.values()].sort(
-      (a, b) => (a.order ?? 100) - (b.order ?? 100),
-    )
+    return [...this.contributionsById.values()].sort((a, b) => (a.order ?? 100) - (b.order ?? 100))
   }
 
   ensure(force = false): Promise<void> {
-    return this.sync(force)
+    if (force || !this.bar) {
+      if (this.bar && force) {
+        this.bar.element.remove()
+        this.bar = null
+      }
+      this.node = this.ensureNode()
+      this.mountBar()
+    }
+    this.render()
+    this.applyVisibility()
+    return Promise.resolve()
   }
 
   remove(): Promise<void> {
-    return this.enqueue(async () => {
-      const bar = this.barNode()
-      if (!bar) return
-      await this.workspace.apply({ op: 'remove', id: bar.id })
-      this.installed = false
-      await this.meta.set(INSTALLED_KEY, false).catch(() => undefined)
-    })
+    this.disposeMounted()
+    this.bar?.element.remove()
+    this.bar = null
+    this.host = null
+    for (const node of [...this.ctx.nodes.list(STATUS_OWNER)]) {
+      if (statusbarData(node) || statusItemData(node)) this.ctx.nodes.remove(node.id, STATUS_OWNER)
+    }
+    this.node = null
+    return Promise.resolve()
   }
 
   refresh(): void {
     for (const mounted of this.mounted.values()) mounted.handle.update?.()
   }
 
-  private barNode(): Node | undefined {
-    return Object.values(this.workspace.doc().nodes).find((node) => node.type === BAR_NODE_TYPE)
-  }
-
-  private itemNodeId(id: string): string {
-    return `status-${id}`
-  }
-
-  private enqueue(task: () => Promise<void>): Promise<void> {
-    const run = this.chain.then(task)
-    this.chain = run.catch(() => undefined)
-    return run
-  }
-
-  private sync(force: boolean): Promise<void> {
-    return this.enqueue(async () => {
-      if (this.disposed) return
-      const doc = this.workspace.doc()
-      const screenRoot = doc.screenRoot
-      if (!screenRoot) return
-      let bar = this.barNode()
-      if (!bar) {
-        if (!force && this.installed === true) return
-        const id = doc.nodes[BAR_ID] ? `${BAR_ID}-${Date.now()}` : BAR_ID
-        await this.workspace.apply({
-          op: 'place',
-          node: { id, type: BAR_NODE_TYPE, children: [] },
-          parent: screenRoot,
-        })
-        this.installed = true
-        await this.meta.set(INSTALLED_KEY, true).catch(() => undefined)
-        bar = this.barNode()
-      }
-      if (!bar) return
-      await this.syncItems(bar)
-    })
-  }
-
-  private async syncItems(bar: Node): Promise<void> {
-    const contributions = this.contributions()
-    const desired = contributions.map((entry) => this.itemNodeId(entry.id))
-    const desiredSet = new Set(desired)
-
-    // 只在 app/ready 之后清掉“贡献者已经不存在”的节点；启动中途其它插件
-    // 可能还没来得及注册，不能把它们的持久状态项误删。
-    const cleanup = this.ready
-    let doc = this.workspace.doc()
-    if (cleanup) {
-      const stale = (bar.children ?? []).filter((id) => !desiredSet.has(id))
-      for (const id of stale) {
-        const node = doc.nodes[id]
-        if (node?.type !== STATUS_NODE_TYPE) continue
-        await this.workspace.apply({ op: 'remove', id })
-        doc = this.workspace.doc()
-      }
-    }
-
-    for (const contribution of contributions) {
-      const id = this.itemNodeId(contribution.id)
-      const label = contribution.label ?? contribution.id
-      let node = doc.nodes[id]
-      if (!node) {
-        await this.workspace.apply({
-          op: 'place',
-          node: {
-            id,
-            type: STATUS_NODE_TYPE,
-            label,
-            state: { status: { id: contribution.id } },
-          },
-          parent: bar.id,
-        })
-        doc = this.workspace.doc()
-        node = doc.nodes[id]
-      } else if (node.label !== label) {
-        await this.workspace.apply({ op: 'setLabel', id, label })
-        doc = this.workspace.doc()
-        node = doc.nodes[id]
-      }
-      if (node && node.state?.status === undefined) {
-        await this.workspace.apply({
-          op: 'setState',
-          id,
-          role: 'status',
-          patch: { id: contribution.id },
-        })
-        doc = this.workspace.doc()
-      }
-    }
-
-    // 保持贡献者声明的顺序；bar 是容器，status 子节点就是它的可见内容。
-    doc = this.workspace.doc()
-    const current = (bar.children ?? []).filter((id) => doc.nodes[id]?.type === STATUS_NODE_TYPE)
-    if (current.join('|') !== desired.join('|')) {
-      for (const [index, id] of desired.entries()) {
-        if (!doc.nodes[id]) continue
-        await this.workspace.apply({ op: 'move', id, parent: bar.id, index })
-        doc = this.workspace.doc()
-      }
+  setVisible(visible: boolean, notify = false): void {
+    const changed = this.visible !== visible
+    this.visible = visible
+    this.applyVisibility()
+    if (notify && changed) this.ctx.screen.toast(visible ? '状态栏已显示' : '状态栏已隐藏')
+    const node = this.node ? this.ctx.nodes.get(this.node.id) : null
+    if (node && statusbarData(node)?.visible !== visible) {
+      this.node = this.ctx.nodes.update(node.id, STATUS_OWNER, { kind: 'statusbar', visible } as NodeData)
     }
   }
 
-  private mountBar(node: Node): NonNullable<ReturnType<ScreenNodeMount>> {
-    injectStyle()
-    if (!this.bar || this.bar.nodeId !== node.id) {
-      const element = document.createElement('footer')
-      element.className = 'skein-statusbar'
-      element.setAttribute('role', 'status')
-      element.setAttribute('aria-label', '状态栏')
-      element.dataset.statusbar = node.id
-      element.hidden = !this.visible
-      const childHost = document.createElement('div')
-      childHost.className = 'skein-statusbar-items'
-      element.append(childHost)
-      this.bar = { nodeId: node.id, element, childHost }
-    }
-    const bar = this.bar
-    return {
-      element: bar.element,
-      title: '状态栏',
-      childHost: bar.childHost,
-      dispose: () => {
-        if (this.bar?.element === bar.element) this.bar = null
-      },
-    }
+  setStage(stage: StageVisibility | undefined): void {
+    this.stage = stage ?? null
+    this.applyVisibility()
   }
 
-  private mountItem(node: Node): NonNullable<ReturnType<ScreenNodeMount>> | null {
-    const id = asString(asRecord(node.state?.status).id)
-    if (!id) return null
-    const contribution = this.contributionsById.get(id)
-    if (!contribution) return null
-    const cached = this.mounted.get(node.id)
-    if (cached?.contributionId === id) return cached.wrapper
-    if (cached) {
-      cached.wrapper.dispose?.()
-      this.mounted.delete(node.id)
+  dispose(): void {
+    if (this.disposed) return
+    this.disposed = true
+    this.disposeMounted()
+    this.bar?.element.remove()
+    this.bar = null
+    this.host = null
+    this.contributionsById.clear()
+    this.registrationOrder.length = 0
+  }
+
+  /** 舞台把一个状态栏表面容器交给插件；bar 归插件，几何 / 层级 / 生命周期归舞台。 */
+  attachBar(host: HTMLElement): void {
+    if (this.disposed) return
+    if (this.host !== host) {
+      this.bar?.element.remove()
+      this.bar = null
+      this.host = host
     }
-    const handle = contribution.render()
-    const wrapper: StatusItemHandle = {
-      element: handle.element,
-      ...(handle.update ? { update: () => handle.update?.() } : {}),
-      dispose: () => {
-        const current = this.mounted.get(node.id)
-        if (current?.wrapper === wrapper) this.mounted.delete(node.id)
-        handle.dispose?.()
-      },
-    }
-    if (handle.update) {
-      // 挂载时先对齐一次（贡献者的 render 可能只创建 DOM，更新由 service 触发）。
-      queueMicrotask(() => {
-        if (this.mounted.get(node.id)?.wrapper === wrapper) handle.update?.()
-      })
-    }
-    this.mounted.set(node.id, {
-      contributionId: id,
-      handle,
-      wrapper,
-    })
-    return wrapper
+    this.mountBar()
+    this.render()
+    this.applyVisibility()
+  }
+
+  detachBar(host: HTMLElement): void {
+    if (this.host !== host) return
+    this.bar?.element.remove()
+    this.bar = null
+    this.host = null
   }
 
   private applyVisibility(): void {
     if (this.bar) this.bar.element.hidden = !this.visible
+    if (this.node) this.stage?.setSurfaceHidden(this.node.id, !this.visible)
   }
 
-  async dispose(): Promise<void> {
+  private mountBar(): void {
+    if (this.disposed || this.bar || !this.host || typeof document === 'undefined') return
+    injectStyle()
+    const bar = document.createElement('div')
+    bar.className = 'skein-statusbar skein-statusbar'
+    if (this.node) bar.dataset.statusbar = this.node.id
+    bar.setAttribute('role', 'status')
+    bar.setAttribute('aria-label', '状态栏')
+    bar.hidden = !this.visible
+    const items = document.createElement('div')
+    items.className = 'skein-statusbar-items'
+    bar.append(items)
+    this.host.append(bar)
+    this.bar = { element: bar, items }
+    this.applyVisibility()
+  }
+
+  private syncItemNodes(contributions: StatusContribution[]): void {
+    const wanted = new Set<NodeId>()
+    for (const contribution of contributions) {
+      const id = statusItemId(contribution.id)
+      wanted.add(id)
+      const data: StatusItemData = {
+        kind: 'status-item',
+        contributionId: contribution.id,
+        label: contribution.label ?? '',
+        ...(contribution.description ? { description: contribution.description } : {}),
+        order: contribution.order ?? 100,
+      }
+      const existing = this.ctx.nodes.get(id)
+      if (existing) {
+        if (existing.owner === STATUS_OWNER) this.ctx.nodes.update(id, STATUS_OWNER, data as NodeData)
+      } else {
+        this.ctx.nodes.spawn(STATUS_OWNER, data as NodeData, { id })
+      }
+    }
+    for (const node of this.ctx.nodes.list(STATUS_OWNER)) {
+      if (statusItemData(node) && !wanted.has(node.id)) this.ctx.nodes.remove(node.id, STATUS_OWNER)
+    }
+    const bar = this.node ?? this.ensureNode()
+    this.node = bar
+    const ids = contributions.map((contribution) => statusItemId(contribution.id))
+    const current = statusbarData(bar)?.items ?? []
+    if (current.length !== ids.length || current.some((id, index) => id !== ids[index])) {
+      this.ctx.nodes.update(bar.id, STATUS_OWNER, { kind: 'statusbar', visible: this.visible, items: ids } as NodeData)
+    }
+  }
+
+  private render(): void {
     if (this.disposed) return
-    this.disposed = true
-    for (const dispose of this.disposers.splice(0)) dispose()
-    for (const mounted of this.mounted.values()) mounted.handle.dispose?.()
-    this.mounted.clear()
-    await this.chain.catch(() => undefined)
+    const contributions = this.contributions()
+    this.syncItemNodes(contributions)
+    if (!this.bar) return
+    if (this.node && this.bar.element.dataset.statusbar !== this.node.id) {
+      this.bar.element.dataset.statusbar = this.node.id
+    }
+    for (const contribution of contributions) {
+      if (this.mounted.has(contribution.id)) continue
+      const handle = contribution.render()
+      this.mounted.set(contribution.id, {
+        contributionId: contribution.id,
+        handle,
+        element: handle.element,
+      })
+    }
+    const live = new Set(contributions.map((contribution) => contribution.id))
+    for (const id of [...this.mounted.keys()]) {
+      if (!live.has(id)) this.removeMounted(id)
+    }
+    const desired = contributions.map((contribution) => this.mounted.get(contribution.id)?.element).filter((element): element is HTMLElement => element !== undefined)
+    const current = [...this.bar.items.children]
+    if (desired.length !== current.length || desired.some((element, index) => element !== current[index])) {
+      this.bar.items.replaceChildren(...desired)
+    }
+    for (const mounted of this.mounted.values()) mounted.handle.update?.()
+  }
+
+  private removeMounted(id: string): void {
+    const mounted = this.mounted.get(id)
+    if (!mounted) return
+    this.mounted.delete(id)
+    mounted.handle.dispose?.()
+    mounted.element.remove()
+  }
+
+  private disposeMounted(): void {
+    for (const id of [...this.mounted.keys()]) this.removeMounted(id)
   }
 }
 
+const surfaceRole = (service: StatusServiceImpl): NodeProtocolRole => ({
+  surface: {
+    order: 30,
+    placement: { kind: 'dock', edge: 'bottom', size: 30 },
+    capabilities: {
+      move: true,
+      resize: true,
+      dock: ['top', 'right', 'bottom', 'left'],
+      minW: 160,
+      minH: 28,
+    },
+    dragHandle: '.skein-statusbar',
+    applies: (node) => statusbarData(node) !== null,
+  },
+  a11y: () => ({ label: '状态栏' }),
+  mount: (_node, context) => {
+    service.attachBar(context.element)
+    return {
+      destroy: () => service.detachBar(context.element),
+    }
+  },
+})
+
 export const name = 'status'
-export const inject = ['workspace', 'ui', 'meta', 'settings', 'commands']
-export async function apply(ctx: Context): Promise<void> {
-  const service = new StatusServiceImpl(ctx, ctx.workspace, ctx.ui, ctx.meta, ctx.settings)
-  await service.init()
+export const inject = ['nodes', 'protocols', 'screen']
 
+export function apply(ctx: Context): void {
+  injectStyle()
+  const service = new StatusServiceImpl(ctx)
+  service.init()
+  ctx.inject(['stage'], (sub) => {
+    const stage = (sub as unknown as { stage?: StageVisibility }).stage
+    service.setStage(stage)
+    sub.effect(() => () => service.setStage(undefined))
+  })
   ctx.effect(() =>
-    ctx.commands.register({ plugin: 'status', name: 'install' }, async () => {
-      await service.ensure(true)
+    ctx.protocols.registerOwner({
+      id: STATUS_OWNER,
+      resolve(node) {
+        return node.owner === STATUS_OWNER && (statusbarData(node) || statusItemData(node)) ? 'status' : null
+      },
     }),
   )
   ctx.effect(() =>
-    ctx.commands.register({ plugin: 'status', name: 'remove' }, async () => {
-      await service.remove()
-    }),
-  )
-
-  ctx.effect(() => {
-    const disposeSection = ctx.settings.section({
+    ctx.protocols.registerProtocol(STATUS_OWNER, {
       id: 'status',
-      title: '状态栏',
-      description: '状态栏是 screen 文档里的 statusbar 容器；下面是显示偏好。',
-      items: [
-        {
-          key: VISIBLE_KEY,
-          label: '显示状态栏',
-          description: '只隐藏显示，不删除 workspace.json 里的状态栏节点',
-          kind: 'boolean',
-          default: true,
+      label: '状态栏',
+      roles: {
+        surface: surfaceRole(service),
+        statusbar: {
+          a11y: () => ({ label: '状态栏' }),
+          render: () => undefined,
         },
-        {
-          key: 'status.reinstall',
-          label: '重新安装状态栏',
-          description: '用户删掉 statusbar 节点后，可以用这个按钮把它放回 screen 根',
-          control: () => {
-            const button = document.createElement('button')
-            button.type = 'button'
-            button.className = 'skein-settings-button'
-            button.textContent = '重新安装'
-            button.addEventListener('click', () => {
-              void service.ensure(true).catch(() => undefined)
-            })
-            return button
-          },
+        'status-item': {
+          measure: () => ({ w: 120, h: 28 }),
+          a11y: (node) => ({ label: `状态项：${statusItemData(node)?.label ?? ''}` }),
+          render: () => undefined,
         },
-      ],
-    })
-    return disposeSection
-  })
-
-  ctx.effect(() => () => {
-    void service.dispose()
-  })
-
-  // 内置状态：当前时间与笔记数。它们和第三方贡献走同一个 Register API。
-  ctx.effect(() =>
-    service.register({
-      id: 'clock',
-      label: '时间',
-      order: 10,
-      render() {
-        const element = document.createElement('span')
-        element.className = 'skein-status-chip'
-        element.textContent = formatTime()
-        const timer = setInterval(() => {
-          element.textContent = formatTime()
-        }, 20_000)
-        return {
-          element,
-          update: () => {
-            element.textContent = formatTime()
-          },
-          dispose: () => clearInterval(timer),
-        }
       },
     }),
   )
-
-  ctx.effect(() =>
-    service.register({
-      id: 'notes',
-      label: '笔记数',
-      order: 20,
-      render() {
-        const element = document.createElement('span')
-        element.className = 'skein-status-chip'
-        const dot = document.createElement('span')
-        dot.className = 'skein-status-dot'
-        const text = document.createElement('span')
-        element.append(dot, text)
-        const update = (): void => {
-          const count = Object.values(ctx.workspace.doc().nodes).filter(
-            (node) => node.type === 'note',
-          ).length
-          text.textContent = `${count} 篇笔记`
-          element.title = '画布上的笔记卡片数'
-        }
-        update()
-        return { element, update }
-      },
-    }),
-  )
+  ctx.effect(() => () => service.dispose())
+  ctx.inject(['settings'], (sub) => {
+    sub.effect(() =>
+      sub.settings.section({
+        id: 'status',
+        title: '状态栏',
+        order: 30,
+        description: '状态栏显示待办 / 日程等摘要；这里控制显示。',
+        items: [
+          {
+            key: 'status.visible',
+            label: '显示状态栏',
+            description: '只隐藏显示，不删除各插件贡献',
+            kind: 'boolean',
+            default: true,
+          },
+        ],
+      }),
+    )
+    sub.effect(() =>
+      sub.on('settings/changed', (event) => {
+        if (event.key !== 'status.visible') return
+        service.setVisible(event.value !== false, true)
+      }),
+    )
+    void sub.settings
+      .get<boolean>('status.visible')
+      .then((value) => service.setVisible(value !== false))
+      .catch(() => undefined)
+  })
 }
 
 export default { name, inject, apply }

@@ -4,7 +4,9 @@
   "type": "module",
   "description": "待办管理：vault 内持久化 TODO 列表、面板与状态栏摘要。",
   "sideEffects": false,
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

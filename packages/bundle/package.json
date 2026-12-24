@@ -1,0 +1,60 @@
+{
+  "name": "@skein/bundle",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "协议优先的 bundle：节点内核 + 默认功能 profile；required 与可选插件在 Cordis 启动时装配。",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@skein/plugin-ai": "workspace:*",
+    "@skein/plugin-appearance": "workspace:*",
+    "@skein/plugin-block": "workspace:*",
+    "@skein/plugin-command-palette": "workspace:*",
+    "@skein/plugin-commands": "workspace:*",
+    "@skein/plugin-editor": "workspace:*",
+    "@skein/plugin-entry": "workspace:*",
+    "@skein/plugin-export-pdf": "workspace:*",
+    "@skein/plugin-help": "workspace:*",
+    "@skein/plugin-i18n": "workspace:*",
+    "@skein/plugin-label": "workspace:*",
+    "@skein/plugin-macro": "workspace:*",
+    "@skein/plugin-markdown-view": "workspace:*",
+    "@skein/plugin-meta-sqlite": "workspace:*",
+    "@skein/plugin-note": "workspace:*",
+    "@skein/plugin-organize": "workspace:*",
+    "@skein/plugin-pdf": "workspace:*",
+    "@skein/plugin-pointer": "workspace:*",
+    "@skein/plugin-protocols": "workspace:*",
+    "@skein/plugin-relation": "workspace:*",
+    "@skein/plugin-schedule": "workspace:*",
+    "@skein/plugin-screen": "workspace:*",
+    "@skein/plugin-search": "workspace:*",
+    "@skein/plugin-settings": "workspace:*",
+    "@skein/plugin-status": "workspace:*",
+    "@skein/plugin-storage-fs": "workspace:*",
+    "@skein/plugin-todos": "workspace:*",
+    "@skein/plugin-toolbar": "workspace:*",
+    "@skein/plugin-workbench": "workspace:*",
+    "@skein/plugin-stage": "workspace:*"
+  },
+  "peerDependencies": {
+    "@skein/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@skein/protocol": "workspace:*"
+  }
+}

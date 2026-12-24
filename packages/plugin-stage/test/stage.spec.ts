@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { boot, type BootedApp } from '@skein/host'
 import { memoryFs, memoryStore } from '@skein/host/dev'
-import { bundle } from '@skein/bundle-v2'
+import { bundle } from '@skein/bundle'
 import type { SkeinBundle } from '@skein/protocol'
 import storage from '@skein/plugin-storage-fs'
 import protocols from '@skein/plugin-protocols'
@@ -85,7 +85,7 @@ describe('舞台与表面 role', () => {
 
     const note = app!.ctx.noteNodes.findByPath('notes/a.md')!
     await app!.ctx.editor.open(note.id)
-    await waitFor(() => host!.querySelector('.skein-stage .v2-editor-panel') !== null)
+    await waitFor(() => host!.querySelector('.skein-stage .skein-editor-panel') !== null)
     await waitFor(() => app!.ctx.stage.items().some((item) => app!.ctx.nodes.get(item.node)?.owner === 'editor'))
 
     const desk = app!.ctx.nodes.list('editor').find((node) => (node.data as { kind?: string }).kind === 'desk')!
@@ -96,11 +96,11 @@ describe('舞台与表面 role', () => {
     expect(surface!.isHosted).toBe(true)
     expect(surface!.element.closest('.skein-stage')).not.toBeNull()
     expect(surface!.element.closest('.skein-screen')).toBeNull()
-    expect(document.querySelector('.skein-screen .v2-editor-panel')).toBeNull()
+    expect(document.querySelector('.skein-screen .skein-editor-panel')).toBeNull()
 
     // 表面 DOM 仍在原编辑器里工作：标题、CodeMirror 与 tab 都正常。
     await waitFor(() => surface!.element.querySelector('.cm-content') !== null)
-    expect(surface!.element.querySelector('.v2-editor-title')?.textContent).toBe('A')
+    expect(surface!.element.querySelector('.skein-editor-title')?.textContent).toBe('A')
     expect(app!.ctx.editor.activeNoteId()).toBe(note.id)
 
     // 关闭编辑器不丢节点数据：desk 仍由 editor 拥有，stage 引用仍在。
@@ -247,7 +247,7 @@ describe('舞台与表面 role', () => {
       edge: 'bottom',
       size: 30,
     })
-    expect(host!.querySelector('.skein-stage .v2-statusbar')).not.toBeNull()
+    expect(host!.querySelector('.skein-stage .skein-statusbar')).not.toBeNull()
 
     // 工具栏 surface 走舞台统一拖拽 / 停靠：停靠后出现内侧 resize handle 与收回按钮。
     expect(app!.ctx.stage.setPlacement(toolbar.id, { kind: 'dock', edge: 'top', size: 60 })).toBe(true)

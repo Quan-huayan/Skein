@@ -4,7 +4,9 @@
   "type": "module",
   "description": "Skein 的契约唯一来源：types-only，无运行时逻辑。",
   "sideEffects": false,
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

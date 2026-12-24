@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { boot, type BootedApp } from '@skein/host'
 import { memoryFs, memoryStore, type MemoryStoreHost } from '@skein/host/dev'
-import { bundle } from '@skein/bundle-default'
+import { bundle } from '@skein/bundle'
 
 let app: BootedApp | null = null
 let host: HTMLElement | null = null
@@ -84,15 +84,20 @@ describe('i18n 插件', () => {
 
   it('搜索面板 / 编辑器菜单等动态 chrome 会被翻译', async () => {
     const booted = await bootApp()
+    await booted.ctx.settings.set('plugin.search', true)
+    await waitFor(() =>
+      booted.ctx.commands.list().some((ref) => ref.plugin === 'search' && ref.name === 'open'),
+    )
     host = document.createElement('div')
     Object.defineProperty(host, 'clientWidth', { configurable: true, value: 1280 })
     Object.defineProperty(host, 'clientHeight', { configurable: true, value: 800 })
     document.body.append(host)
-    booted.ctx.ui.mount(host)
+    booted.ctx.stage.mount(host)
     await booted.ctx.i18n.setLocale('en')
     await booted.ctx.commands.run({ plugin: 'search', name: 'open' })
     await waitFor(() => document.querySelector('.skein-search') !== null)
     await waitFor(() => document.querySelector('.skein-search-input')?.getAttribute('placeholder') === 'Search notes by title or text…')
+    await waitFor(() => document.querySelector('.skein-search-section') !== null)
     expect(document.querySelector('.skein-search-section')?.textContent).toBe('All notes')
     expect(document.querySelector('.skein-search-hint kbd')?.textContent).toBe('↑')
   })

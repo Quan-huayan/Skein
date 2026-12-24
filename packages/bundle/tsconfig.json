@@ -1,0 +1,107 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "tsBuildInfoFile": "dist/.tsbuildinfo"
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    {
+      "path": "../protocol"
+    },
+    {
+      "path": "../plugin-storage-fs"
+    },
+    {
+      "path": "../plugin-protocols"
+    },
+    {
+      "path": "../plugin-pointer"
+    },
+    {
+      "path": "../plugin-label"
+    },
+    {
+      "path": "../plugin-workbench"
+    },
+    {
+      "path": "../plugin-entry"
+    },
+    {
+      "path": "../plugin-markdown-view"
+    },
+    {
+      "path": "../plugin-note"
+    },
+    {
+      "path": "../plugin-search"
+    },
+    {
+      "path": "../plugin-commands"
+    },
+    {
+      "path": "../plugin-screen"
+    },
+    {
+      "path": "../plugin-meta-sqlite"
+    },
+    {
+      "path": "../plugin-settings"
+    },
+    {
+      "path": "../plugin-editor"
+    },
+    {
+      "path": "../plugin-todos"
+    },
+    {
+      "path": "../plugin-schedule"
+    },
+    {
+      "path": "../plugin-ai"
+    },
+    {
+      "path": "../plugin-pdf"
+    },
+    {
+      "path": "../plugin-macro"
+    },
+    {
+      "path": "../plugin-relation"
+    },
+    {
+      "path": "../plugin-block"
+    },
+    {
+      "path": "../plugin-organize"
+    },
+    {
+      "path": "../plugin-status"
+    },
+    {
+      "path": "../plugin-i18n"
+    },
+    {
+      "path": "../plugin-export-pdf"
+    },
+    {
+      "path": "../plugin-toolbar"
+    },
+    {
+      "path": "../plugin-stage"
+    },
+    {
+      "path": "../plugin-appearance"
+    },
+    {
+      "path": "../plugin-command-palette"
+    },
+    {
+      "path": "../plugin-help"
+    }
+  ]
+}

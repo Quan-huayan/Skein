@@ -8,7 +8,7 @@ import note from '@skein/plugin-note'
 import markdownView from '@skein/plugin-markdown-view'
 import workbench from '@skein/plugin-workbench'
 import pointer from '@skein/plugin-pointer'
-import screen from '../../plugin-screen-v2/src/index.js'
+import screen from '../../plugin-screen/src/index.js'
 import block, { parseBlocks } from '../src/index.js'
 
 let app: BootedApp | null = null
@@ -41,7 +41,7 @@ afterEach(async () => {
   app = null
 })
 
-describe('v2 块节点', () => {
+describe('块节点', () => {
   it('引用 note + block 定位器，卡片显示当前块内容，激活打开来源笔记', async () => {
     app = await boot({ host: { fs: memoryFs({}), store: memoryStore() }, bundle })
     const record = await app.ctx.noteNodes.create({
@@ -81,7 +81,7 @@ describe('v2 块节点', () => {
     const element = document.createElement('div')
     document.body.append(element)
     card.role.render?.(node, { node, role: 'card', element })
-    await waitFor(() => element.querySelector('.skein-block-card-v2')?.classList.contains('is-missing') === true)
+    await waitFor(() => element.querySelector('.skein-block-card')?.classList.contains('is-missing') === true)
     expect(element.querySelector('.skein-block-text')?.textContent).toContain('块定位失效')
     element.remove()
   })

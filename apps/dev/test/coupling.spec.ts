@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { bundle } from '@skein/bundle-v2'
+import { bundle } from '@skein/bundle'
 
 interface PackageInfo {
   name: string
@@ -104,10 +104,10 @@ describe('插件依赖卫生', () => {
     expect(offenders).toEqual([])
   })
 
-  it('v2 功能插件不直接管理 pointer 生命周期，统一走 ctx.pointer', () => {
+  it('功能插件不直接管理 pointer 生命周期，统一走 ctx.pointer', () => {
     const resolved = packages()
     const bundleManifest = JSON.parse(
-      readFileSync(resolve(process.cwd(), 'packages/bundle-v2/package.json'), 'utf8'),
+      readFileSync(resolve(process.cwd(), 'packages/bundle/package.json'), 'utf8'),
     ) as { dependencies?: Record<string, string> }
     const wanted = new Set(Object.keys(bundleManifest.dependencies ?? {}))
     const lifecycle =
@@ -145,7 +145,7 @@ describe('插件依赖卫生', () => {
     expect(cycles(edges)).toEqual([])
   })
 
-  it('v2 bundle 的硬 inject 与可选 ctx.inject 不构成服务环；note 不反向依赖 editor', () => {
+  it('bundle 的硬 inject 与可选 ctx.inject 不构成服务环；note 不反向依赖 editor', () => {
     const resolved = packages()
     const wanted = new Set(
       bundle.entries

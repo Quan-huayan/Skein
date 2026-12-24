@@ -1,5 +1,5 @@
 import type { Context as CordisContext } from 'cordis'
-import type { Commands, Drag, I18n, Meta, Pointer, Screen, Settings, Storage, UI, Workspace } from './services.js'
+import type { Commands, I18n, Meta, Pointer, Screen, Settings, Storage } from './services.js'
 import type { ExternalHost, FsHost, StoreHost } from './host.js'
 
 /**
@@ -8,7 +8,7 @@ import type { ExternalHost, FsHost, StoreHost } from './host.js'
  * 插件自己的领域 API 跟着插件包走；例如 `ctx.index` 由
  * `@skein/core-capability-contract` 声明，protocol 不再替 index 定义字段。
  *
- * 这里是 `Context` 的声明合并：插件用 `ctx.storage` / `ctx.ui` 访问能力。
+ * 这里是 `Context` 的声明合并：插件用 `ctx.storage` 等访问能力。
  * 声明不是权限——`fs` / `store` 只在各自的 isolate scope 里可见（§4.3）。
  */
 declare module 'cordis' {
@@ -16,11 +16,8 @@ declare module 'cordis' {
     storage: Storage
     meta: Meta
     commands: Commands
-    ui: UI
     screen: Screen
-    drag: Drag
     pointer: Pointer
-    workspace: Workspace
     settings: Settings
     i18n: I18n
     fs: FsHost
@@ -33,10 +30,8 @@ export type SkeinServiceName =
   | 'storage'
   | 'meta'
   | 'commands'
-  | 'ui'
   | 'screen'
   | 'pointer'
-  | 'workspace'
   | 'settings'
   | 'i18n'
 

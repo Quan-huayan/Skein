@@ -15,12 +15,12 @@ interface Field {
 
 const field = (labelText: string, placeholder: string): Field => {
   const label = document.createElement('label')
-  label.className = 'v2-field'
+  label.className = 'skein-field'
   const caption = document.createElement('span')
-  caption.className = 'v2-field-label'
+  caption.className = 'skein-field-label'
   caption.textContent = labelText
   const input = document.createElement('input')
-  input.className = 'v2-input'
+  input.className = 'skein-input'
   input.type = 'text'
   input.placeholder = placeholder
   input.autocomplete = 'off'
@@ -125,41 +125,41 @@ class LabelCreateForm {
     const note = field('说明文件（可选）', 'notes/welcome.md')
     const inputs = [text.input, note.input]
     const element = document.createElement('div')
-    element.className = 'v2-popover'
+    element.className = 'skein-popover'
     element.dataset.kind = 'label'
     element.setAttribute('role', 'dialog')
     element.setAttribute('aria-modal', 'false')
-    const titleId = 'v2-popover-label-title'
+    const titleId = 'skein-popover-label-title'
     element.setAttribute('aria-labelledby', titleId)
     const head = document.createElement('div')
-    head.className = 'v2-popover-head'
+    head.className = 'skein-popover-head'
     const heading = document.createElement('div')
     heading.id = titleId
-    heading.className = 'v2-popover-title'
+    heading.className = 'skein-popover-title'
     heading.textContent = '新建标签'
     const sub = document.createElement('div')
-    sub.className = 'v2-popover-sub'
+    sub.className = 'skein-popover-sub'
     sub.textContent = '标签节点只存文字；说明是可选的 vault Markdown 引用。'
     head.append(heading, sub)
     const form = document.createElement('form')
-    form.className = 'v2-form'
+    form.className = 'skein-form'
     form.append(text.label, note.label)
     const error = document.createElement('div')
-    error.className = 'v2-form-error'
+    error.className = 'skein-form-error'
     error.setAttribute('role', 'status')
-    const errorId = 'v2-popover-label-error'
+    const errorId = 'skein-popover-label-error'
     error.id = errorId
     for (const input of inputs) input.setAttribute('aria-describedby', errorId)
     const actions = document.createElement('div')
-    actions.className = 'v2-form-actions'
+    actions.className = 'skein-form-actions'
     const cancel = document.createElement('button')
     cancel.type = 'button'
-    cancel.className = 'v2-button'
+    cancel.className = 'skein-button'
     cancel.textContent = '取消'
     cancel.addEventListener('click', () => this.close())
     const submit = document.createElement('button')
     submit.type = 'submit'
-    submit.className = 'v2-button primary'
+    submit.className = 'skein-button primary'
     submit.textContent = '创建标签'
     actions.append(cancel, submit)
     form.append(error, actions)

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 生成演示 vault 的 workspace.json、.skein/ids.json 与 v2 .skein/nodes.json。
+ * 生成演示 vault 的 .skein/nodes.json。
  *
  * 笔记正文是手写的 Markdown，本脚本只负责：
  *   - 给每篇笔记分配稳定的 UUID（同一份笔记重复生成结果不变）；
@@ -187,100 +187,21 @@ async function main() {
     }
   }
 
-  const nodes = {
-    root: { id: 'root', type: 'group', children: ['dock-main'] },
-    'dock-main': {
-      id: 'dock-main',
-      type: 'dock',
-      children: [],
-      placement: { x: 24, y: 24, w: 760, h: 56 },
-    },
-    screen: { id: 'screen', type: 'screen', children: ['desk-main', 'toolbar-main'] },
-    'desk-main': {
-      id: 'desk-main',
-      type: 'desk',
-      children: [],
-      placement: { x: 840, y: 72, w: 576, h: 656 },
-    },
-    'toolbar-main': { id: 'toolbar-main', type: 'toolbar', children: [] },
-  }
-  const ids = { version: 1, notes: {}, seeded: true }
-
-  for (const note of notes.values()) {
-    const nodeId = `note-${note.id}`
-    nodes.root.children.push(nodeId)
-    nodes[nodeId] = {
-      id: nodeId,
-      type: 'note',
-      ref: { type: 'note', id: note.id },
-      placement: { ...note.box },
-      ...(note.form === 'node' ? { state: { card: { form: 'node' } } } : {}),
-    }
-    ids.notes[note.id] = { path: `notes/${note.file}` }
-  }
-  for (const link of linkNodes) {
-    nodes.root.children.push(link.id)
-    nodes[link.id] = {
-      id: link.id,
-      type: 'link',
-      label: link.label,
-      placement: { ...link.box },
-    }
-  }
-
-  const edges = []
-  const pairs = new Set()
-  const addEdge = (fromId, toId) => {
-    if (!nodes[fromId] || !nodes[toId]) throw new Error(`连接端点不存在：${fromId} → ${toId}`)
-    const key = `${fromId}\0${toId}`
-    if (pairs.has(key)) throw new Error(`重复连接：${fromId} → ${toId}`)
-    pairs.add(key)
-    edges.push({ id: `edge-${String(edges.length + 1).padStart(3, '0')}`, from: fromId, to: toId })
-  }
-  const noteNodeId = (slug) => {
-    const note = notes.get(slug)
-    if (!note) throw new Error(`未知概念：${slug}`)
-    return `note-${note.id}`
-  }
-  for (const link of linkNodes) {
-    addEdge(noteNodeId(link.from), link.id)
-    addEdge(link.id, noteNodeId(link.to))
-  }
-  for (const [from, to] of directEdges) addEdge(noteNodeId(from), noteNodeId(to))
-
-  // 所有 wikilink 必须能解析到标题或文件名，避免演示 vault 出现死链。
-  for (const note of notes.values()) {
-    const source = await readFile(join(notesDir, note.file), 'utf8')
-    for (const match of source.matchAll(/!?\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g)) {
-      const target = (match[1] ?? '').split('#')[0].trim()
-      if (!target) continue
-      const fileKey = target.replace(/\.md$/i, '')
-      if (!titles.has(target) && !notes.has(fileKey)) {
-        throw new Error(`${note.file} 中的链接无法解析：${target}`)
-      }
-    }
-  }
-
-  const doc = {
-    schema: 1,
-    root: 'root',
-    screenRoot: 'screen',
-    nodes,
-    edges,
-  }
-  // 同一份概念地图的 v2 节点视图：note / relation / workbench / editor 全部进 nodes.json。
-  // 直连边写进源 note 的 links，由 note 协议的 connections 能力声明给 workbench。
+  // 概念之间的直连边写进 note 节点的 links，由 note 协议的 connections 能力声明给 workbench。
   const directTargets = new Map()
   for (const [from, to] of directEdges) {
+    if (!notes.has(from)) throw new Error(`未知概念：${from}`)
+    if (!notes.has(to)) throw new Error(`未知概念：${to}`)
     const list = directTargets.get(from) ?? []
     list.push(to)
     directTargets.set(from, list)
   }
+
   const noteNodeIdOf = (slug) => `note-${notes.get(slug).id}`
-  const v2Nodes = []
+  const Nodes = []
   for (const note of notes.values()) {
     const links = directTargets.get(note.slug)?.map(noteNodeIdOf) ?? []
-    v2Nodes.push({
+    Nodes.push({
       id: noteNodeIdOf(note.slug),
       owner: 'note',
       data: {
@@ -292,7 +213,10 @@ async function main() {
     })
   }
   for (const link of linkNodes) {
-    v2Nodes.push({
+    if (!notes.has(link.from) || !notes.has(link.to)) {
+      throw new Error(`连接端点不存在：${link.id}`)
+    }
+    Nodes.push({
       id: link.id,
       owner: 'relation',
       data: {
@@ -304,27 +228,27 @@ async function main() {
       },
     })
   }
-  const v2Items = [
+  const Items = [
     ...[...notes.values()].map((note) => ({ node: noteNodeIdOf(note.slug), x: note.x, y: note.y })),
     ...linkNodes.map((link) => ({ node: link.id, x: link.box.x, y: link.box.y })),
   ]
-  v2Nodes.push({
+  Nodes.push({
     id: 'canvas-demo',
     owner: 'workbench',
     data: {
       kind: 'canvas',
-      items: v2Items,
+      items: Items,
       camera: { x: 0, y: 0, zoom: 1 },
       dock: { mode: 'panel', x: 24, y: 24, w: 760, h: 56 },
-      view: 'canvas',
+      active: true,
     },
   })
-  v2Nodes.push({
+  Nodes.push({
     id: 'demo-view',
     owner: 'editor',
     data: { kind: 'view', note: noteNodeIdOf('calculus') },
   })
-  v2Nodes.push({
+  Nodes.push({
     id: 'demo-desk',
     owner: 'editor',
     data: {
@@ -334,24 +258,12 @@ async function main() {
       rect: { x: 840, y: 72, w: 576, h: 656 },
     },
   })
-  const v2DocText = `${JSON.stringify({ version: 1, nodes: v2Nodes }, null, 2)}\n`
+  const DocText = `${JSON.stringify({ version: 1, nodes: Nodes }, null, 2)}\n`
 
-  const docText = `${JSON.stringify(doc, null, 2)}\n`
-  const idsText = `${JSON.stringify(
-    {
-      version: 1,
-      notes: Object.fromEntries(Object.entries(ids.notes).sort(([a], [b]) => a.localeCompare(b))),
-      seeded: true,
-    },
-    null,
-    2,
-  )}\n`
-  await writeFile(join(vault, 'workspace.json'), docText)
-  await writeFile(join(vault, '.skein', 'ids.json'), idsText)
-  await writeFile(join(vault, '.skein', 'nodes.json'), v2DocText)
+  await writeFile(join(vault, '.skein', 'nodes.json'), DocText)
 
   console.log(
-    `演示 vault：${notes.size} 篇笔记、${linkNodes.length} 个连接短语、${edges.length} 条边、${v2Nodes.length} 个 v2 节点 → ${vault}`,
+    `演示 vault：${notes.size} 篇笔记、${linkNodes.length} 个连接短语、${directEdges.length} 条直连边、${Nodes.length} 个节点 → ${vault}`,
   )
 }
 

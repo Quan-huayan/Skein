@@ -1,570 +1,523 @@
-import type { Node, Screen } from "@skein/protocol";
-import type { Context } from "cordis";
-import type { ViewPool } from "./pool.js";
-import {
-	DEFAULT_DOCK_SIZE,
-	MIN_DOCK_SIZE,
-	deskNodes,
-	dockOf,
-	parentOf,
-	setActiveEditor,
-	type DockEdge,
-} from "./state.js";
+import type { Pointer, PointerState } from '@skein/protocol'
 
-interface EditorDeskOptions {
-	ctx: Context;
-	screen: Screen;
-	pool: ViewPool;
-	deskId: string;
-	onFocusDesk(deskId: string): void;
-	onCloseEditor(editorId: string): void;
-	onMoveEditor(
-		editorId: string,
-		point: { x: number; y: number },
-		targetDeskId?: string,
-		index?: number,
-	): void;
-	/** 多分栏时即使空着也显示，否则拆栏看起来像没反应。 */
-	showEmpty?(): boolean;
-	/** 把整个 desk 停靠到 screen 边缘；由 host 统一处理已有停靠面板的合并。 */
-	onDock?(deskId: string, edge: DockEdge): void;
+export type EditorDockEdge = 'left' | 'right' | 'bottom'
+
+export interface EditorDeskRect {
+  x: number
+  y: number
+  w: number
+  h: number
 }
 
-const STYLE_ID = "skein-desk-style";
-const CSS = `
-.skein-desk { position: absolute; display: flex; flex-direction: column; pointer-events: auto;
-  min-width: 280px; min-height: 220px; background: var(--skein-bg);
-  border: 1px solid var(--skein-border-strong); border-radius: var(--skein-radius-l); overflow: hidden;
-  box-shadow: var(--skein-shadow-3); font: var(--skein-ui-size)/1.4 var(--skein-font-ui); }
-.skein-desk[hidden] { display: none; }
-.skein-desk:focus { outline: none; }
-.skein-desk.is-active-desk { border-color: var(--skein-accent-line); }
-.skein-desk[data-dock] { border-radius: 0; box-shadow: var(--skein-shadow-2); z-index: 2 !important;
-  min-width: 0; min-height: 0; }
-.skein-desk[data-dock="left"] { border-left: 0; border-top: 0; border-bottom: 0; border-right: 1px solid var(--skein-border-strong); }
-.skein-desk[data-dock="right"] { border-right: 0; border-top: 0; border-bottom: 0; border-left: 1px solid var(--skein-border-strong); }
-.skein-desk[data-dock="bottom"] { border-bottom: 0; border-left: 0; border-right: 0; border-top: 1px solid var(--skein-border-strong); }
-.skein-desk[data-dock] .skein-desk-resize { display: none; }
-.skein-desk-dock-handle { position: absolute; z-index: 4; background: transparent; touch-action: none; }
-.skein-desk-dock-handle::after { content: ''; position: absolute; inset: 0; background: var(--skein-accent);
-  opacity: 0; transition: opacity .12s ease; }
-.skein-desk-dock-handle:hover::after, .skein-desk-dock-handle.is-active::after { opacity: .45; }
-.skein-desk[data-dock="left"] .skein-desk-dock-handle { top: 0; right: 0; bottom: 0; width: 5px; cursor: ew-resize; }
-.skein-desk[data-dock="right"] .skein-desk-dock-handle { top: 0; left: 0; bottom: 0; width: 5px; cursor: ew-resize; }
-.skein-desk[data-dock="bottom"] .skein-desk-dock-handle { left: 0; right: 0; top: 0; height: 5px; cursor: ns-resize; }
-.skein-desk-head { display: flex; align-items: stretch; flex: none; min-height: 35px;
-  background: var(--skein-bg-secondary); border-bottom: 1px solid var(--skein-border);
-  cursor: grab; user-select: none; }
-.skein-desk-head:active { cursor: grabbing; }
-.skein-desk-head[hidden] { display: none; }
-.skein-desk-tabs { display: flex; align-items: stretch; flex: 1; min-width: 0; overflow-x: auto;
-  scrollbar-width: none; }
-.skein-desk-tabs::-webkit-scrollbar { display: none; }
-.skein-desk-tab { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0;
-  max-width: 210px; padding: 0 7px 0 12px; color: var(--skein-text-muted); background: transparent;
-  border: 0; border-right: 1px solid var(--skein-border); font: 12px/1.2 var(--skein-font-ui);
-  cursor: pointer; white-space: nowrap; transition: color .12s ease, background .12s ease; }
-.skein-desk-tab:hover { color: var(--skein-text); background: var(--skein-bg-hover); }
-.skein-desk-tab.is-active { color: var(--skein-text); background: var(--skein-bg);
-  box-shadow: inset 0 2px 0 var(--skein-accent); }
-.skein-desk-tab:focus-visible { outline: 2px solid var(--skein-accent); outline-offset: -2px; }
-.skein-desk-tab-title { overflow: hidden; text-overflow: ellipsis; }
-.skein-desk-tab-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--skein-warning); flex: none; }
-.skein-desk-tab-close { display: inline-flex; align-items: center; justify-content: center; width: 18px;
-  height: 18px; border-radius: var(--skein-radius-s); color: var(--skein-text-faint); background: none;
-  border: 0; cursor: pointer; font: 11px/1 var(--skein-font-ui); opacity: 0;
-  transition: opacity .12s ease, background .12s ease; }
-.skein-desk-tab:hover .skein-desk-tab-close, .skein-desk-tab-close:focus-visible { opacity: .75; }
-.skein-desk-tab-close:hover { opacity: 1; color: var(--skein-danger); background: var(--skein-danger-soft); }
-.skein-desk-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.skein-desk-body > .skein-editor { position: absolute; inset: 0; border: 0; border-radius: 0; box-shadow: none; }
-.skein-desk-body > .skein-editor[hidden] { display: none; }
-.skein-desk-resize { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize;
-  touch-action: none;
-  background: linear-gradient(135deg, transparent 55%, var(--skein-border-strong) 56%, var(--skein-border-strong) 62%, transparent 63%);
-  opacity: .5; z-index: 2; }
-.skein-desk-resize:hover { opacity: .9; }
-.skein-desk-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-  color: var(--skein-text-faint); font-size: 12px; text-align: center; padding: 24px; }
-.skein-desk-empty[hidden] { display: none; }
-`;
+export interface EditorDeskPaneData extends Record<string, unknown> {
+  id: string
+  views: string[]
+  active: string | null
+}
 
-let styleInjected = false;
+export interface EditorDeskData extends Record<string, unknown> {
+  kind: 'desk'
+  name?: string
+  panes: EditorDeskPaneData[]
+  rect: EditorDeskRect
+  dock?: { edge: EditorDockEdge; size: number }
+}
 
-function injectStyle(): void {
-	if (styleInjected || typeof document === "undefined") return;
-	styleInjected = true;
-	const style = document.createElement("style");
-	style.id = STYLE_ID;
-	style.textContent = CSS;
-	document.head.appendChild(style);
+export interface EditorViewData extends Record<string, unknown> {
+  kind: 'view'
+  note: string
+}
+
+export interface DeskSurfaceOptions {
+  host: HTMLElement
+  pointer: Pointer
+  deskId: string
+  data: EditorDeskData
+  onFocus(deskId: string): void
+  onFocusPane(deskId: string, paneId: string): void
+  onChange(deskId: string, patch: { rect?: EditorDeskRect; dock?: EditorDeskData['dock'] }): void
+  onDock(deskId: string, edge: EditorDockEdge): void
+  onUndock(deskId: string): void
+}
+
+const MIN_W = 280
+const MIN_H = 220
+const MIN_DOCK = 220
+
+interface DragState {
+  kind: 'move' | 'resize' | 'dock-resize'
+  rect: EditorDeskRect
+  dockSize: number
+  edge?: EditorDockEdge
+}
+
+const clamp = (value: number, min: number, max: number): number =>
+  Math.max(min, Math.min(max, value))
+
+/** 一个 desk 内的 tab pane。tab bar 与 editor 视图都由 service 往里挂。 */
+class PaneSurface {
+  readonly element: HTMLElement
+  readonly tabBar: HTMLElement
+  readonly body: HTMLElement
+  private readonly empty: HTMLElement
+  private data: EditorDeskPaneData
+
+  constructor(data: EditorDeskPaneData) {
+    this.data = data
+    const element = document.createElement('div')
+    element.className = 'skein-desk-pane'
+    element.dataset.paneId = data.id
+    const tabBar = document.createElement('div')
+    tabBar.className = 'skein-editor-tabs skein-desk-tabbar'
+    tabBar.setAttribute('role', 'tablist')
+    tabBar.setAttribute('aria-label', '编辑窗格')
+    const body = document.createElement('div')
+    body.className = 'skein-editor-views skein-desk-body'
+    const empty = document.createElement('div')
+    empty.className = 'skein-desk-empty'
+    empty.textContent = '把 tab 拖进来，或按 Ctrl/⌘K 打开笔记'
+    element.append(tabBar, body, empty)
+    this.element = element
+    this.tabBar = tabBar
+    this.body = body
+    this.empty = empty
+    this.setData(data)
+  }
+
+  setData(data: EditorDeskPaneData): void {
+    this.data = data
+    this.empty.hidden = data.views.length !== 0
+    this.element.classList.toggle('is-empty', data.views.length === 0)
+  }
+
+  addTab(tab: HTMLElement): void {
+    this.tabBar.append(tab)
+  }
+
+  removeTab(tab: HTMLElement): void {
+    tab.remove()
+  }
+
+  addView(view: HTMLElement): void {
+    this.body.append(view)
+  }
+
+  removeView(view: HTMLElement): void {
+    view.remove()
+  }
+
+  get views(): string[] {
+    return this.data.views
+  }
+
+  dispose(): void {
+    this.element.remove()
+  }
 }
 
 /**
- * desk 的 panel shell：只负责 placement / 拖动 / 缩放 / active。
- * tab 条、split、pane、视图都由 ScreenRenderer 的 role 树渲染。
+ * 一个  desk 的面板壳：负责拖 / 缩放 / 停靠，以及多个 tab pane 的容器。
+ *
+ * 数据在 desk 节点里，DOM 只负责交互和临时视觉。tab 与 editor 视图仍由
+ * EditorService 管理，因此跨 pane / 跨 desk 移动 tab 不销毁 view。
  */
-export class EditorDesk {
-	readonly element: HTMLElement;
-	private readonly resizeEl: HTMLElement;
-	private readonly dockHandle: HTMLElement;
-	private dockPreview: HTMLElement | null = null;
-	private readonly disposers: Array<() => void> = [];
-	private deskIndex = 0;
-	private deskCount = 1;
-	private mounted = false;
-	private refreshing: Promise<void> = Promise.resolve();
-	private drag: {
-		kind: "move" | "resize" | "dock-resize";
-		pointerId: number;
-		startX: number;
-		startY: number;
-		box: { x: number; y: number; w: number; h: number };
-		edge?: DockEdge;
-	} | null = null;
+export class DeskSurface {
+  readonly element: HTMLElement
+  private readonly panesRoot: HTMLElement
+  private readonly panes = new Map<string, PaneSurface>()
+  private readonly resizeHandle: HTMLElement
+  private readonly dockResizeHandle: HTMLElement
+  private readonly undockButton: HTMLButtonElement
+  private data: EditorDeskData
+  private drag: DragState | null = null
+  private dockPreview: HTMLElement | null = null
+  private disposed = false
+  private hosted = false
 
-	constructor(private readonly options: EditorDeskOptions) {
-		injectStyle();
-		const element = document.createElement("section");
-		element.className = "skein-desk";
-		element.dataset.desk = options.deskId;
-		element.tabIndex = -1;
-		element.hidden = true;
-		const resize = document.createElement("div");
-		resize.className = "skein-desk-resize";
-		resize.title = "拖动调整写作面板大小";
-		const dockHandle = document.createElement("div");
-		dockHandle.className = "skein-desk-dock-handle";
-		dockHandle.title = "拖动调整停靠宽度 / 高度";
-		dockHandle.hidden = true;
-		element.append(resize, dockHandle);
-		this.element = element;
-		this.resizeEl = resize;
-		this.dockHandle = dockHandle;
+  constructor(private readonly options: DeskSurfaceOptions) {
+    this.data = options.data
+    const element = document.createElement('section')
+    element.className = 'skein-editor-panel skein-desk'
+    element.dataset.deskId = options.deskId
+    element.tabIndex = -1
+    const panesRoot = document.createElement('div')
+    panesRoot.className = 'skein-desk-panes'
+    const undock = document.createElement('button')
+    undock.type = 'button'
+    undock.className = 'skein-desk-undock'
+    undock.textContent = '↗'
+    undock.title = '收回为浮窗'
+    undock.setAttribute('aria-label', '收回为浮窗')
+    undock.hidden = true
+    undock.addEventListener('click', () => this.options.onUndock(options.deskId))
+    const resize = document.createElement('div')
+    resize.className = 'skein-desk-resize'
+    resize.title = '拖动调整面板大小'
+    const dockResize = document.createElement('div')
+    dockResize.className = 'skein-desk-dock-resize'
+    dockResize.title = '拖动调整停靠宽度 / 高度'
+    dockResize.hidden = true
+    element.append(panesRoot, undock, resize, dockResize)
+    this.element = element
+    this.panesRoot = panesRoot
+    this.resizeHandle = resize
+    this.dockResizeHandle = dockResize
+    this.undockButton = undock
+    this.options.host.append(element)
+    element.addEventListener(
+      'pointerdown',
+      (event) => {
+        const target = event.target as HTMLElement | null
+        const pane = target?.closest<HTMLElement>('.skein-desk-pane')
+        if (pane?.dataset.paneId) this.options.onFocusPane(options.deskId, pane.dataset.paneId)
+        else this.options.onFocus(options.deskId)
+      },
+      true,
+    )
+    element.addEventListener('keydown', () => this.options.onFocus(options.deskId), true)
+    element.addEventListener('pointerdown', (event) => this.beginDeskDrag(event))
+    resize.addEventListener('pointerdown', (event) => this.beginResize(event))
+    dockResize.addEventListener('pointerdown', (event) => this.beginDockResize(event))
+    this.syncPanes()
+    this.applyLayout()
+  }
 
-		element.addEventListener(
-			"pointerdown",
-			(event) => {
-				this.options.onFocusDesk(options.deskId);
-				const target = event.target as HTMLElement | null;
-				if (target?.closest(".skein-desk-head")) this.beginDrag("move", event);
-			},
-			true,
-		);
-		element.addEventListener(
-			"keydown",
-			() => this.options.onFocusDesk(options.deskId),
-			true,
-		);
-		resize.addEventListener("pointerdown", (event) =>
-			this.beginDrag("resize", event),
-		);
-		dockHandle.addEventListener("pointerdown", (event) =>
-			this.beginDockResize(event),
-		);
-		const onResize = () => {
-			void this.refresh();
-		};
-		window.addEventListener("resize", onResize);
-		this.disposers.push(() => window.removeEventListener("resize", onResize));
-		this.mount();
+  get dataValue(): EditorDeskData {
+    return this.data
+  }
 
-		const onKey = (event: KeyboardEvent) => {
-			if (event.key !== "Escape" || event.defaultPrevented) return;
-			const target = event.target as HTMLElement | null;
-			if (!target || !target.closest(".skein-desk")) return;
-			if (target.closest(".cm-panels, .cm-search")) return;
-			const active = this.activeTabId();
-			if (!active) return;
-			event.preventDefault();
-			this.options.onCloseEditor(active);
-		};
-		document.addEventListener("keydown", onKey);
-		this.disposers.push(() => document.removeEventListener("keydown", onKey));
+  /** 舞台接管后，DeskSurface 只负责内容；几何与拖拽由舞台 wrapper 负责。 */
+  setHosted(hosted: boolean): void {
+    if (this.hosted === hosted) return
+    this.hosted = hosted
+    this.element.classList.toggle('is-embedded', hosted)
+    if (hosted) this.cancelDrag()
+    this.applyLayout()
+  }
 
-		this.disposers.push(
-			options.ctx.on("ui/mounted", () => {
-				this.mount();
-				void this.refresh();
-			}),
-			options.ctx.on("workspace/applied", () => {
-				void this.refresh();
-			}),
-			options.ctx.on("meta/changed", (event) => {
-				if (event.key === "screen.state" || event.key === "screen.activeDesk")
-					void this.refresh();
-			}),
-		);
-	}
+  get isHosted(): boolean {
+    return this.hosted
+  }
 
-	private mount(): void {
-		const host = this.options.screen.host();
-		if (!host || (this.mounted && this.element.isConnected)) return;
-		host.append(this.element);
-		this.mounted = true;
-	}
+  get paneIds(): string[] {
+    return [...this.panes.keys()]
+  }
 
-	async focusEditor(id: string): Promise<void> {
-		const doc = this.options.ctx.workspace.doc();
-		const parent = parentOf(doc, id);
-		const container = parent?.type === "pane" ? parent.id : this.options.deskId;
-		await setActiveEditor(this.options.ctx.meta, container, id);
-		await this.refresh();
-		this.options.pool.focus(id);
-	}
+  pane(paneId: string): PaneSurface | undefined {
+    return this.panes.get(paneId)
+  }
 
-	activeEditor(): string | undefined {
-		return this.activeTabId() ?? undefined;
-	}
+  setData(data: EditorDeskData): void {
+    this.data = data
+    this.syncPanes()
+    this.applyLayout()
+  }
 
-	focusActive(): void {
-		const active = this.activeTabId();
-		if (active) this.options.pool.focus(active);
-		else this.element.focus();
-	}
+  private syncPanes(): void {
+    const desired = new Set(this.data.panes.map((pane) => pane.id))
+    for (const [id, pane] of this.panes) {
+      if (desired.has(id)) continue
+      pane.dispose()
+      this.panes.delete(id)
+    }
+    for (const paneData of this.data.panes) {
+      let pane = this.panes.get(paneData.id)
+      if (!pane) {
+        pane = new PaneSurface(paneData)
+        this.panes.set(paneData.id, pane)
+        this.panesRoot.append(pane.element)
+      } else {
+        pane.setData(paneData)
+      }
+    }
+    // 顺序以数据为准；但不要每次都移动现有 pane，否则 pointerdown 期间
+    // detach / reattach 会让随后的 click 丢失。
+    const desiredElements = this.data.panes.map((paneData) => this.panes.get(paneData.id)?.element)
+    const currentElements = [...this.panesRoot.children]
+    const sameOrder =
+      currentElements.length === desiredElements.length &&
+      currentElements.every((element, index) => element === desiredElements[index])
+    if (!sameOrder) {
+      for (const element of desiredElements) {
+        if (element) this.panesRoot.append(element)
+      }
+    }
+  }
 
-	closeActive(): void {
-		const active = this.activeTabId();
-		if (active) this.options.onCloseEditor(active);
-	}
+  private applyLayout(): void {
+    const { element } = this
+    if (this.hosted) {
+      delete element.dataset.dock
+      element.style.left = ''
+      element.style.top = ''
+      element.style.right = ''
+      element.style.bottom = ''
+      element.style.width = ''
+      element.style.height = ''
+      this.undockButton.hidden = true
+      this.dockResizeHandle.hidden = true
+      this.resizeHandle.hidden = true
+      return
+    }
+    const dock = this.data.dock
+    if (dock) {
+      const edge = dock.edge
+      element.dataset.dock = edge
+      element.style.left = edge === 'right' ? 'auto' : '0px'
+      element.style.right = edge === 'right' ? '0px' : 'auto'
+      element.style.top = edge === 'bottom' ? 'auto' : '60px'
+      element.style.bottom = edge === 'bottom' ? '0px' : edge === 'left' || edge === 'right' ? '0px' : 'auto'
+      element.style.width = edge === 'bottom' ? 'auto' : `${dock.size}px`
+      element.style.height = edge === 'bottom' ? `${dock.size}px` : 'auto'
+      this.undockButton.hidden = false
+      this.dockResizeHandle.hidden = false
+      this.resizeHandle.hidden = true
+    } else {
+      delete element.dataset.dock
+      element.style.left = `${this.data.rect.x}px`
+      element.style.top = `${this.data.rect.y}px`
+      element.style.right = 'auto'
+      element.style.bottom = 'auto'
+      element.style.width = `${this.data.rect.w}px`
+      element.style.height = `${this.data.rect.h}px`
+      this.undockButton.hidden = true
+      this.dockResizeHandle.hidden = true
+      this.resizeHandle.hidden = false
+    }
+  }
 
-	private activeTabId(): string | null {
-		return (
-			this.element.querySelector<HTMLElement>(
-				'.skein-desk-tab[aria-selected="true"]',
-			)?.dataset.editorId ?? null
-		);
-	}
+  focus(): void {
+    this.element.focus()
+  }
 
-	get bodyElement(): HTMLElement {
-		return this.element;
-	}
+  private hostRect(): DOMRect {
+    return this.options.host.getBoundingClientRect()
+  }
 
-	refresh(): Promise<void> {
-		this.refreshing = this.refreshing
-			.then(() => this.refreshNow())
-			.catch((error: unknown) => {
-				this.options.ctx.logger.error("editor desk refresh 失败", error);
-			});
-		return this.refreshing;
-	}
+  private viewport(): { w: number; h: number } {
+    const rect = this.hostRect()
+    return {
+      w: rect.width || this.options.host.clientWidth || 1440,
+      h: rect.height || this.options.host.clientHeight || 900,
+    }
+  }
 
-	private async refreshNow(): Promise<void> {
-		const doc = this.options.ctx.workspace.doc();
-		const desk = doc.nodes[this.options.deskId];
-		if (desk?.type !== "desk") {
-			this.element.hidden = true;
-			return;
-		}
-		const hasChildren = (desk.children ?? []).length > 0;
-		// 空的普通 desk 在分栏时保留提示，方便拖入；空的停靠槽只留作收回目标，不占屏幕。
-		this.element.hidden =
-			!hasChildren && (dockOf(desk) !== undefined || !this.options.showEmpty?.());
-		this.applyPlacement(desk);
-	}
+  private beginDeskDrag(event: PointerEvent): void {
+    if (this.hosted || event.button !== 0) return
+    const target = event.target as HTMLElement | null
+    if (!target?.closest('.skein-desk-tabbar')) return
+    if (target.closest('.skein-editor-tab, button, input, .skein-desk-resize, .skein-desk-dock-resize')) return
+    if (this.data.dock) return
+    event.preventDefault()
+    const rect = this.data.rect
+    this.startDrag(event, { kind: 'move', rect: { ...rect }, dockSize: 0 }, {
+      onMove: (pointer) => {
+        const drag = this.drag
+        if (!drag) return
+        const host = this.hostRect()
+        const { w, h } = this.viewport()
+        const x = clamp(drag.rect.x + pointer.dx, 0, Math.max(0, w - 80))
+        const y = clamp(drag.rect.y + pointer.dy, 0, Math.max(0, h - 80))
+        this.element.style.left = `${x}px`
+        this.element.style.top = `${y}px`
+        this.element.style.right = 'auto'
+        this.element.style.bottom = 'auto'
+        const edge = this.edgeAt(pointer.clientX - host.left, pointer.clientY - host.top)
+        this.showDockPreview(edge)
+      },
+      onEnd: (pointer) => {
+        const drag = this.drag
+        this.endDrag()
+        this.hideDockPreview()
+        if (!drag || !pointer.moved) return
+        const host = this.hostRect()
+        const edge = this.edgeAt(pointer.clientX - host.left, pointer.clientY - host.top)
+        if (edge) {
+          this.options.onDock(this.options.deskId, edge)
+          return
+        }
+        const position = this.element.getBoundingClientRect()
+        this.options.onChange(this.options.deskId, {
+          rect: {
+            ...drag.rect,
+            x: Math.round(position.left - host.left),
+            y: Math.round(position.top - host.top),
+          },
+        })
+      },
+      onCancel: () => {
+        this.endDrag()
+        this.hideDockPreview()
+      },
+    })
+  }
 
-	setLayout(index: number, count: number): void {
-		this.deskIndex = index;
-		this.deskCount = count;
-	}
+  private beginResize(event: PointerEvent): void {
+    if (this.hosted || event.button !== 0 || this.data.dock) return
+    event.preventDefault()
+    event.stopPropagation()
+    this.startDrag(event, { kind: 'resize', rect: { ...this.data.rect }, dockSize: 0 }, {
+      indicator: null,
+      onMove: (pointer) => {
+        const drag = this.drag
+        if (!drag) return
+        const { w, h } = this.viewport()
+        const width = clamp(drag.rect.w + pointer.dx, MIN_W, Math.max(MIN_W, w))
+        const height = clamp(drag.rect.h + pointer.dy, MIN_H, Math.max(MIN_H, h))
+        this.element.style.width = `${width}px`
+        this.element.style.height = `${height}px`
+      },
+      onEnd: (pointer) => {
+        const drag = this.drag
+        this.endDrag()
+        if (!drag || !pointer.moved) return
+        const rect = this.element.getBoundingClientRect()
+        const host = this.hostRect()
+        this.options.onChange(this.options.deskId, {
+          rect: {
+            ...drag.rect,
+            x: Math.round(rect.left - host.left),
+            y: Math.round(rect.top - host.top),
+            w: Math.round(rect.width),
+            h: Math.round(rect.height),
+          },
+        })
+      },
+      onCancel: () => this.endDrag(),
+    })
+  }
 
-	setActive(active: boolean): void {
-		this.element.classList.toggle("is-active-desk", active);
-	}
+  private beginDockResize(event: PointerEvent): void {
+    const dock = this.data.dock
+    if (this.hosted || event.button !== 0 || !dock) return
+    event.preventDefault()
+    event.stopPropagation()
+    this.startDrag(event, {
+      kind: 'dock-resize',
+      rect: { ...this.data.rect },
+      dockSize: dock.size,
+      edge: dock.edge,
+    }, {
+      indicator: null,
+      onMove: (pointer) => {
+        const drag = this.drag
+        if (!drag) return
+        const { w, h } = this.viewport()
+        const size =
+          drag.edge === 'left'
+            ? drag.dockSize + pointer.dx
+            : drag.edge === 'right'
+              ? drag.dockSize - pointer.dx
+              : drag.dockSize - pointer.dy
+        const max = drag.edge === 'bottom' ? Math.max(MIN_DOCK, h - 200) : Math.max(MIN_DOCK, w - 200)
+        const next = clamp(size, MIN_DOCK, max)
+        if (drag.edge === 'bottom') this.element.style.height = `${next}px`
+        else this.element.style.width = `${next}px`
+        drag.dockSize = next
+      },
+      onEnd: (pointer) => {
+        const drag = this.drag
+        this.endDrag()
+        if (!drag || !pointer.moved) return
+        const edge = drag.edge
+        if (!edge) return
+        this.options.onChange(this.options.deskId, {
+          dock: { edge, size: Math.round(drag.dockSize) },
+        })
+      },
+      onCancel: () => this.endDrag(),
+    })
+  }
 
-	private applyPlacement(desk: Node): void {
-		if (this.drag) return;
-		const dock = dockOf(desk);
-		this.dockHandle.hidden = dock === undefined;
-		if (dock) {
-			this.element.dataset.dock = dock.edge;
-			this.element.classList.add("is-docked");
-			this.applyDockPlacement(dock.edge, dock.size);
-			return;
-		}
-		delete this.element.dataset.dock;
-		this.element.classList.remove("is-docked");
-		const host = this.options.screen.host();
-		const maxW = host?.clientWidth ?? 0;
-		const maxH = host?.clientHeight ?? 0;
-		if (maxW > 0 && maxW < 900 && this.deskCount > 1) {
-			const gap = 12;
-			const w = Math.max(280, maxW - 24);
-			const h = Math.max(
-				220,
-				Math.floor((maxH - 72 - gap - 16) / this.deskCount),
-			);
-			this.element.style.left = "12px";
-			this.element.style.top = `${72 + this.deskIndex * (h + gap)}px`;
-			this.element.style.width = `${w}px`;
-			this.element.style.height = `${h}px`;
-			return;
-		}
-		const box = desk.placement ?? { x: 840, y: 72, w: 576, h: 656 };
-		const w = Math.max(280, Math.min(box.w, maxW > 0 ? maxW - 24 : box.w));
-		const h = Math.max(220, Math.min(box.h, maxH > 0 ? maxH - 24 : box.h));
-		const x = Math.max(8, Math.min(box.x, maxW > 0 ? maxW - w - 8 : box.x));
-		const y = Math.max(8, Math.min(box.y, maxH > 0 ? maxH - h - 8 : box.y));
-		this.element.style.left = `${x}px`;
-		this.element.style.top = `${y}px`;
-		this.element.style.width = `${w}px`;
-		this.element.style.height = `${h}px`;
-	}
+  private startDrag(
+    event: PointerEvent,
+    state: DragState,
+    handlers: {
+      onMove(pointer: PointerState, drag: DragState): void
+      onEnd(pointer: PointerState, drag: DragState): void
+      onCancel(pointer: PointerState, drag: DragState): void
+      threshold?: number
+      indicator?: Element | null
+    },
+  ): void {
+    this.cancelDrag()
+    this.drag = state
+    this.element.classList.add('is-dragging')
+    const started = this.options.pointer.begin(event, {
+      onMove: (pointer) => {
+        if (this.drag !== state) return
+        handlers.onMove(pointer, state)
+      },
+      onEnd: (pointer) => {
+        if (this.drag !== state) return
+        handlers.onEnd(pointer, state)
+      },
+      onCancel: (pointer) => {
+        if (this.drag !== state) return
+        handlers.onCancel(pointer, state)
+      },
+    }, {
+      threshold: handlers.threshold ?? 3,
+      indicator: handlers.indicator === undefined ? this.element : handlers.indicator,
+    })
+    if (!started) {
+      this.drag = null
+      this.element.classList.remove('is-dragging')
+    }
+  }
 
-	private applyDockPlacement(edge: DockEdge, size: number): void {
-		const host = this.options.screen.host();
-		const width = host?.clientWidth ?? 1280;
-		const height = host?.clientHeight ?? 800;
-		const clamped = Math.round(
-			Math.max(MIN_DOCK_SIZE, Math.min(size, edge === "bottom" ? height * 0.62 : width * 0.46)),
-		);
-		// 侧边停靠让出底部停靠的高度；否则左右面板会被底部面板盖住一角。
-		const bottom = deskNodes(this.options.ctx.workspace.doc()).find(
-			(desk) =>
-				desk.id !== this.options.deskId &&
-				dockOf(desk)?.edge === "bottom" &&
-				(desk.children?.length ?? 0) > 0,
-		);
-		const bottomSize = bottom
-			? Math.round(
-					Math.max(
-						MIN_DOCK_SIZE,
-						Math.min(dockOf(bottom)?.size ?? 0, height * 0.62),
-					),
-				)
-			: 0;
-		if (edge === "left") {
-			this.element.style.left = "0px";
-			this.element.style.top = "0px";
-			this.element.style.width = `${clamped}px`;
-			this.element.style.height = `${Math.max(120, height - bottomSize)}px`;
-		} else if (edge === "right") {
-			// 右上角是浮动顶栏；右侧停靠从它下面开始，tab 条不会被按钮盖住。
-			const top = Math.min(56, Math.max(0, height - 240));
-			this.element.style.left = `${Math.max(0, width - clamped)}px`;
-			this.element.style.top = `${top}px`;
-			this.element.style.width = `${clamped}px`;
-			this.element.style.height = `${Math.max(120, height - top - bottomSize)}px`;
-		} else {
-			this.element.style.left = "0px";
-			this.element.style.top = `${Math.max(0, height - clamped)}px`;
-			this.element.style.width = `${width}px`;
-			this.element.style.height = `${clamped}px`;
-		}
-	}
+  private endDrag(): void {
+    this.drag = null
+    this.element.classList.remove('is-dragging')
+  }
 
-	private dockEdgeAt(clientX: number, clientY: number): DockEdge | null {
-		const host = this.options.screen.host();
-		if (!host) return null;
-		const rect = host.getBoundingClientRect();
-		const threshold = Math.min(56, Math.max(28, Math.min(rect.width, rect.height) * 0.08));
-		if (clientX - rect.left <= threshold) return "left";
-		if (rect.right - clientX <= threshold) return "right";
-		if (rect.bottom - clientY <= threshold) return "bottom";
-		return null;
-	}
+  private cancelDrag(): void {
+    if (this.drag && this.options.pointer.active) this.options.pointer.cancel()
+    this.drag = null
+    this.element.classList.remove('is-dragging')
+    this.hideDockPreview()
+  }
 
-	private showDockPreview(edge: DockEdge): void {
-		const host = this.options.screen.host();
-		if (!host) return;
-		if (!this.dockPreview) {
-			this.dockPreview = document.createElement("div");
-			this.dockPreview.className = "skein-dock-preview";
-			host.append(this.dockPreview);
-		}
-		this.dockPreview.dataset.edge = edge;
-		this.dockPreview.textContent =
-			edge === "left" ? "停靠到左侧" : edge === "right" ? "停靠到右侧" : "停靠到底部";
-	}
+  private edgeAt(x: number, y: number): EditorDockEdge | null {
+    const { w, h } = this.viewport()
+    const threshold = Math.min(56, Math.max(28, Math.min(w, h) * 0.08))
+    if (x <= threshold) return 'left'
+    if (w - x <= threshold) return 'right'
+    if (h - y <= threshold) return 'bottom'
+    return null
+  }
 
-	private hideDockPreview(): void {
-		this.dockPreview?.remove();
-		this.dockPreview = null;
-	}
+  private showDockPreview(edge: EditorDockEdge | null): void {
+    if (!edge) {
+      this.hideDockPreview()
+      return
+    }
+    if (!this.dockPreview) {
+      this.dockPreview = document.createElement('div')
+      this.dockPreview.className = 'skein-dock-preview'
+      this.options.host.append(this.dockPreview)
+    }
+    this.dockPreview.dataset.edge = edge
+    this.dockPreview.textContent =
+      edge === 'left' ? '停靠到左侧' : edge === 'right' ? '停靠到右侧' : '停靠到底部'
+  }
 
-	private beginDrag(kind: "move" | "resize", event: PointerEvent): void {
-		if (event.button !== 0) return;
-		const target = event.target as HTMLElement | null;
-		if (
-			kind === "move" &&
-			target?.closest("button, .skein-desk-tab, .skein-desk-resize, .skein-desk-dock-handle")
-		)
-			return;
-		const desk = this.options.ctx.workspace.doc().nodes[this.options.deskId];
-		if (desk?.type !== "desk") return;
-		const dock = dockOf(desk);
-		const rect = this.element.getBoundingClientRect();
-		const box = dock
-			? { x: rect.left, y: rect.top, w: rect.width, h: rect.height }
-			: (desk.placement ?? {
-					x: rect.left,
-					y: rect.top,
-					w: rect.width,
-					h: rect.height,
-				});
-		this.drag = {
-			kind,
-			pointerId: event.pointerId,
-			startX: event.clientX,
-			startY: event.clientY,
-			box: { x: box.x, y: box.y, w: box.w, h: box.h },
-		};
-		this.element.setPointerCapture?.(event.pointerId);
-		let edge: DockEdge | null = null;
-		const move = (moveEvent: PointerEvent) => {
-			if (!this.drag || moveEvent.pointerId !== this.drag.pointerId) return;
-			const dx = moveEvent.clientX - this.drag.startX;
-			const dy = moveEvent.clientY - this.drag.startY;
-			if (this.drag.kind === "move") {
-				if (!dock) {
-					this.element.style.left = `${this.drag.box.x + dx}px`;
-					this.element.style.top = `${this.drag.box.y + dy}px`;
-				}
-				// 停靠面板也可以拖到另一条边重新停靠；只有拖离边缘才变浮窗。
-				edge = this.dockEdgeAt(moveEvent.clientX, moveEvent.clientY);
-				if (edge) this.showDockPreview(edge);
-				else this.hideDockPreview();
-			} else {
-				this.element.style.width = `${Math.max(280, this.drag.box.w + dx)}px`;
-				this.element.style.height = `${Math.max(220, this.drag.box.h + dy)}px`;
-			}
-			moveEvent.preventDefault();
-		};
-		const up = (upEvent: PointerEvent) => {
-			if (!this.drag || upEvent.pointerId !== this.drag.pointerId) return;
-			const active = this.drag;
-			const host = this.options.screen.host();
-			const maxW = host?.clientWidth ?? 0;
-			const maxH = host?.clientHeight ?? 0;
-			const dx = upEvent.clientX - active.startX;
-			const dy = upEvent.clientY - active.startY;
-			const moved = Math.hypot(dx, dy) > 6;
-			this.drag = null;
-			cleanup();
-			this.hideDockPreview();
-			// 只是点标题栏 / 手柄时不要写 placement；停靠面板的整屏几何会污染以后拖出的位置。
-			if (!moved) return;
+  private hideDockPreview(): void {
+    this.dockPreview?.remove()
+    this.dockPreview = null
+  }
 
-			if (kind === "move" && dock) {
-				if (edge) {
-					// 同一条边是幂等；另一条边由 host 合并到该边的停靠面板。
-					this.options.onDock?.(desk.id, edge);
-					return;
-				}
-				// 从停靠状态真正拖离边缘：变成浮窗。停靠时的整屏尺寸不作为浮窗尺寸。
-				const baseW = desk.placement?.w ?? active.box.w;
-				const baseH = desk.placement?.h ?? 560;
-				const w = Math.max(320, Math.min(baseW, maxW > 0 ? maxW - 32 : baseW, 540));
-				const h = Math.max(260, Math.min(baseH, maxH > 0 ? maxH - 32 : baseH, 560));
-				const x = Math.max(12, Math.min(upEvent.clientX - w / 2, maxW > 0 ? maxW - w - 12 : upEvent.clientX));
-				const y = Math.max(12, Math.min(upEvent.clientY - 24, maxH > 0 ? maxH - h - 12 : upEvent.clientY));
-				void this.options.ctx.workspace
-					.apply({ op: "setState", id: desk.id, role: "panel", patch: null })
-					.then(() =>
-						this.options.ctx.workspace.apply({
-							op: "setPlacement",
-							id: desk.id,
-							box: { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) },
-						}),
-					)
-					.then(() => this.refresh())
-					.catch(() => undefined);
-				return;
-			}
+  setPaneActive(paneId: string, active: boolean): void {
+    const pane = this.panes.get(paneId)
+    pane?.element.classList.toggle('is-active-pane', active)
+  }
 
-			if (kind === "move" && !dock && edge) {
-				this.options.onDock?.(desk.id, edge);
-				return;
-			}
-
-			const next =
-				kind === "move"
-					? { ...active.box, x: active.box.x + dx, y: active.box.y + dy }
-					: {
-							...active.box,
-							w: Math.max(280, active.box.w + dx),
-							h: Math.max(220, active.box.h + dy),
-						};
-			const w = Math.max(280, Math.min(next.w, maxW > 0 ? maxW - 16 : next.w));
-			const h = Math.max(220, Math.min(next.h, maxH > 0 ? maxH - 16 : next.h));
-			const x = Math.max(0, Math.min(next.x, maxW > 0 ? maxW - w : next.x));
-			const y = Math.max(0, Math.min(next.y, maxH > 0 ? maxH - h : next.y));
-			void this.options.ctx.workspace
-				.apply({ op: "setPlacement", id: desk.id, box: { x, y, w, h } })
-				.then(() => this.refresh())
-				.catch(() => undefined);
-		};
-		const cleanup = () => {
-			window.removeEventListener("pointermove", move);
-			window.removeEventListener("pointerup", up);
-			window.removeEventListener("pointercancel", up);
-		};
-		window.addEventListener("pointermove", move);
-		window.addEventListener("pointerup", up);
-		window.addEventListener("pointercancel", up);
-	}
-
-	private beginDockResize(event: PointerEvent): void {
-		if (event.button !== 0) return;
-		const desk = this.options.ctx.workspace.doc().nodes[this.options.deskId];
-		const dock = dockOf(desk);
-		if (!dock || !desk) return;
-		event.preventDefault();
-		event.stopPropagation();
-		this.dockHandle.classList.add("is-active");
-		this.dockHandle.setPointerCapture?.(event.pointerId);
-		const host = this.options.screen.host();
-		const width = host?.clientWidth ?? 1280;
-		const height = host?.clientHeight ?? 800;
-		const start = dock.size;
-		const startX = event.clientX;
-		const startY = event.clientY;
-		let size = start;
-		const move = (moveEvent: PointerEvent) => {
-			const dx = moveEvent.clientX - startX;
-			const dy = moveEvent.clientY - startY;
-			const raw =
-				dock.edge === "left" ? start + dx : dock.edge === "right" ? start - dx : start - dy;
-			const limit =
-				dock.edge === "bottom" ? height * 0.62 : width * 0.46;
-			size = Math.round(Math.max(MIN_DOCK_SIZE, Math.min(raw, limit)));
-			if (dock.edge === "left") {
-				this.element.style.width = `${size}px`;
-			} else if (dock.edge === "right") {
-				this.element.style.left = `${Math.max(0, width - size)}px`;
-				this.element.style.width = `${size}px`;
-			} else {
-				this.element.style.top = `${Math.max(0, height - size)}px`;
-				this.element.style.height = `${size}px`;
-			}
-			moveEvent.preventDefault();
-		};
-		const up = () => {
-			cleanup();
-			this.dockHandle.classList.remove("is-active");
-			void this.options.ctx.workspace
-				.apply({
-					op: "setState",
-					id: this.options.deskId,
-					role: "panel",
-					patch: { dock: { edge: dock.edge, size } },
-				})
-				.then(() => this.refresh())
-				.catch(() => undefined);
-		};
-		const cleanup = () => {
-			window.removeEventListener("pointermove", move);
-			window.removeEventListener("pointerup", up);
-			window.removeEventListener("pointercancel", up);
-		};
-		window.addEventListener("pointermove", move);
-		window.addEventListener("pointerup", up);
-		window.addEventListener("pointercancel", up);
-	}
-
-	async dispose(): Promise<void> {
-		for (const dispose of this.disposers.splice(0)) dispose();
-		this.hideDockPreview();
-		this.element.remove();
-	}
+  dispose(): void {
+    if (this.disposed) return
+    this.disposed = true
+    this.cancelDrag()
+    for (const pane of this.panes.values()) pane.dispose()
+    this.panes.clear()
+    this.element.remove()
+  }
 }

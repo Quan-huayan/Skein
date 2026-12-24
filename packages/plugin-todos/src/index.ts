@@ -1,5 +1,5 @@
 import { Service, type Context } from 'cordis'
-import type { NodeData, NodeId, NodeRecord, Screen, ScreenOverlay, Storage } from '@skein/protocol'
+import type { NodeData, NodeId, NodeRecord, Screen, Storage } from '@skein/protocol'
 import type {} from '@skein/plugin-status'
 
 const PANEL_OWNER = 'todos'
@@ -76,7 +76,6 @@ declare module 'cordis' {
 
 const STYLE_ID = 'skein-todos-style'
 const CSS = `
-.skein-todos-backdrop { align-items: flex-start !important; padding-top: 9vh !important; }
 .skein-todos-panel { width: min(560px, calc(100vw - 32px)); max-height: min(76vh, 680px); display: flex;
   flex-direction: column; overflow: hidden; color: var(--skein-text); background: var(--skein-bg-secondary);
   border: 1px solid var(--skein-border-strong); border-radius: var(--skein-radius-l);
@@ -136,7 +135,6 @@ const CSS = `
   font: 11px/1.3 var(--skein-font-ui); cursor: pointer; }
 .skein-todos-foot button:hover { color: var(--skein-text); }
 @media (max-width: 560px) {
-  .skein-todos-backdrop { padding: 20px 8px !important; }
   .skein-todos-panel { width: calc(100vw - 16px); max-height: calc(100dvh - 40px); }
   .skein-todos-add { flex-wrap: wrap; padding: 0 14px 12px; }
   .skein-todos-add input[type="text"] { flex-basis: 100%; }
@@ -221,7 +219,6 @@ const compareTodos = (a: Todo, b: Todo): number => {
  */
 export class TodosServiceImpl extends Service implements TodosService {
   private todos: Todo[] = []
-  private overlay: ScreenOverlay | null = null
   private panel: HTMLElement | null = null
   private stage: PanelStage | null = null
   private nodes: PanelNodes | null = null
@@ -260,7 +257,6 @@ export class TodosServiceImpl extends Service implements TodosService {
     if (this.disposed) return
     this.disposed = true
     for (const dispose of this.disposers.splice(0)) dispose()
-    this.overlay?.close()
     await this.saveChain.catch(() => undefined)
   }
 
@@ -359,34 +355,8 @@ export class TodosServiceImpl extends Service implements TodosService {
   }
 
   open(): void {
-    if (this.stage?.isMounted && this.nodes) {
-      this.openSurface()
-      return
-    }
-    if (this.panel) {
-      this.panel.querySelector<HTMLInputElement>('.skein-todos-new')?.focus()
-      return
-    }
-    injectStyle()
-    const overlay = this.screen.overlay({
-      label: '待办',
-      className: 'skein-todos-backdrop',
-      closeOnBackdrop: true,
-      onClose: () => {
-        if (this.overlay === overlay) {
-          this.overlay = null
-          this.panel = null
-          this.listEl = null
-          this.countEl = null
-          this.openState = false
-        }
-      },
-    })
-    this.overlay = overlay
-    const panel = this.createPanel()
-    overlay.element.append(panel)
-    this.openState = true
-    queueMicrotask(() => panel.querySelector<HTMLInputElement>('.skein-todos-new')?.focus())
+    if (!this.stage?.isMounted || !this.nodes) return
+    this.openSurface()
   }
 
   private createPanel(): HTMLElement {
@@ -536,16 +506,6 @@ export class TodosServiceImpl extends Service implements TodosService {
   }
 
   private close(): void {
-    const overlay = this.overlay
-    if (overlay) {
-      this.overlay = null
-      overlay.close()
-      this.panel = null
-      this.listEl = null
-      this.countEl = null
-      this.openState = false
-      return
-    }
     if (!this.stage) return
     const id = this.panelNodeId
     this.openState = false

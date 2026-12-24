@@ -2,9 +2,11 @@
   "name": "@skein/plugin-export-pdf",
   "version": "0.0.0",
   "type": "module",
-  "description": "将笔记渲染成打印友好的页面并导出 PDF（浏览器 / WebView 的打印到 PDF）。",
+  "description": "导出 PDF：渲染当前活跃笔记、插图片、打印到系统打印对话框。",
   "sideEffects": false,
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -20,11 +22,21 @@
   "peerDependencies": {
     "@skein/protocol": "workspace:*",
     "@skein/plugin-text": "workspace:*",
-    "cordis": "^4.0.0-rc.13"
+    "cordis": "^4.0.0-rc.13",
+    "@skein/plugin-note": "workspace:*"
   },
   "devDependencies": {
     "@skein/protocol": "workspace:*",
     "@skein/plugin-text": "workspace:*",
-    "cordis": "4.0.0-rc.13"
+    "cordis": "4.0.0-rc.13",
+    "@skein/host": "workspace:*",
+    "@skein/plugin-commands": "workspace:*",
+    "@skein/plugin-markdown-view": "workspace:*",
+    "@skein/plugin-meta-sqlite": "workspace:*",
+    "@skein/plugin-note": "workspace:*",
+    "@skein/plugin-protocols": "workspace:*",
+    "@skein/plugin-screen": "workspace:*",
+    "@skein/plugin-settings": "workspace:*",
+    "@skein/plugin-storage-fs": "workspace:*"
   }
 }

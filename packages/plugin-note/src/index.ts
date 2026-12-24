@@ -1,4 +1,15 @@
-import type { Commands, Hash, NodeData, NodeId, NodeRecord, Screen, Storage } from '@skein/protocol'
+import type { Index, IndexEntry } from '@skein/core-capability-contract'
+import type {
+  Commands,
+  Hash,
+  NodeData,
+  NodeId,
+  NodeRecord,
+  Screen,
+  Settings,
+  Storage,
+  StorageEvent,
+} from '@skein/protocol'
 import type { NodeProtocol, NodeProtocolRole } from '@skein/plugin-protocols'
 import type {} from '@skein/plugin-markdown-view'
 import { parseBlocks, type ParsedBlock } from '@skein/plugin-text/blocks'
@@ -62,6 +73,8 @@ export interface NoteService {
   open(id: string): Promise<void>
   /** 重命名源文件；只改节点路径，id / 历史 / 草稿不变。 */
   rename(id: string, to: string): Promise<void>
+  /** 手动重绑：把节点指向已存在的 .md；校验扩展名、占用与文件存在。外部改名后用。 */
+  rebind(id: string, path: string): Promise<void>
   /** 删除源文件、历史、草稿与节点；引用它的 block / relation 由各自插件监听节点删除后清理。 */
   delete(id: string): Promise<void>
   /** 打开删除确认；确认后调用 delete。 */
@@ -398,13 +411,14 @@ const CALLOUT_FILE = '.skein/callouts.json'
 const MAX_HISTORY = 50
 const HISTORY_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
 const SNAPSHOT_GAP_MS = 60_000
+const WATCH_DEBOUNCE_MS = 120
 
 const isNotePath = (path: string): boolean =>
   /\.md$/i.test(path) &&
   !path.startsWith('.skein/') &&
   !path.startsWith('.obsidian/') &&
-  !path.startsWith('history/') &&
-  path !== 'workspace.json'
+  !path.startsWith('assets/') &&
+  !path.startsWith('history/')
 
 const sha256Hex = async (bytes: Uint8Array): Promise<Hash> => {
   const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes as unknown as BufferSource)
@@ -440,7 +454,13 @@ export class NoteServiceImpl extends Service implements NoteService {
   private readonly assetUrls = new Map<string, string>()
   private commands: Commands | undefined
   private screen: Screen | undefined
+  private settings: Settings | undefined
+  private index: Index | undefined
   private calloutFolds: Record<string, boolean> | null = null
+  private watching = false
+  private watchIterator: AsyncIterator<StorageEvent> | null = null
+  private readonly pendingEvents = new Map<string, StorageEvent>()
+  private debounceTimer: ReturnType<typeof setTimeout> | null = null
 
   constructor(
     ctx: Context,
@@ -536,6 +556,194 @@ export class NoteServiceImpl extends Service implements NoteService {
     this.screen = screen
   }
 
+  setSettings(settings: Settings | undefined): void {
+    this.settings = settings
+  }
+
+  setIndex(index: Index | undefined): void {
+    this.index = index
+  }
+
+  /** 新建笔记的默认形态：设置缺省或非法时回退 card。 */
+  private async defaultForm(): Promise<NoteForm> {
+    const value = await this.settings?.get<unknown>('note.defaultForm').catch(() => undefined)
+    return typeof value === 'string' && NOTE_FORM_ORDER.includes(value as NoteForm)
+      ? (value as NoteForm)
+      : 'card'
+  }
+
+  /** 内容索引：key=节点 id；文件缺失时清掉旧条目。缺 index 时静默跳过。 */
+  private async syncIndex(id: string): Promise<void> {
+    const index = this.index
+    if (!index) return
+    const record = this.ctx.nodes.get(id)
+    const data = record ? noteData(record) : null
+    if (!data) return
+    const file = await this.storage.read(data.path).catch(() => null)
+    if (!file) {
+      await index.delete([id]).catch(() => undefined)
+      return
+    }
+    const source = decoder.decode(file.bytes)
+    const title = headingOf(source) ?? titleOfPath(data.path)
+    const entry: IndexEntry = {
+      key: id,
+      kind: 'note',
+      title,
+      text: `${title}\n${source}`,
+      meta: { path: data.path },
+    }
+    await index.put([entry]).catch((error: unknown) => this.ctx.logger.warn('写内容索引失败', error))
+  }
+
+  /** 启动全量对齐：全部 note 入索引，文件已丢失的节点清掉旧条目。 */
+  async refreshIndex(): Promise<void> {
+    const index = this.index
+    if (!index) return
+    const entries: IndexEntry[] = []
+    const stale: string[] = []
+    for (const record of this.ctx.nodes.list(NOTE_OWNER)) {
+      const data = noteData(record)
+      if (!data) continue
+      const file = await this.storage.read(data.path).catch(() => null)
+      if (!file) {
+        stale.push(record.id)
+        continue
+      }
+      const source = decoder.decode(file.bytes)
+      const title = headingOf(source) ?? titleOfPath(data.path)
+      entries.push({
+        key: record.id,
+        kind: 'note',
+        title,
+        text: `${title}\n${source}`,
+        meta: { path: data.path },
+      })
+    }
+    await index.put(entries).catch((error: unknown) => this.ctx.logger.warn('写内容索引失败', error))
+    if (stale.length > 0) await index.delete(stale).catch(() => undefined)
+  }
+
+  private async deleteIndex(id: string): Promise<void> {
+    await this.index?.delete([id]).catch(() => undefined)
+  }
+
+  private emitChanged(detail: Record<string, unknown>): void {
+    if (typeof window === 'undefined') return
+    window.dispatchEvent(new CustomEvent('skein:content-changed', { detail }))
+  }
+
+  /** 订阅 storage 变更；外部新增 / 修改 / 删除 / 重命名都要反映到 note 节点。 */
+  startWatch(): void {
+    if (this.watching) return
+    this.watching = true
+    const iterator = this.storage.watch('**')[Symbol.asyncIterator]()
+    this.watchIterator = iterator
+    void (async () => {
+      while (this.watching) {
+        let next: IteratorResult<StorageEvent>
+        try {
+          next = await iterator.next()
+        } catch (error) {
+          this.ctx.logger.warn('storage 监听中断', error)
+          break
+        }
+        if (next.done) break
+        this.enqueueStorageEvent(next.value)
+      }
+    })()
+  }
+
+  /** 停止监听：插件 dispose 时由 effect 调用。 */
+  async stopWatch(): Promise<void> {
+    this.watching = false
+    if (this.debounceTimer !== null) {
+      clearTimeout(this.debounceTimer)
+      this.debounceTimer = null
+    }
+    this.pendingEvents.clear()
+    const iterator = this.watchIterator
+    this.watchIterator = null
+    await iterator?.return?.()
+  }
+
+  private enqueueStorageEvent(event: StorageEvent): void {
+    const relevant =
+      event.type === 'rename' ? isNotePath(event.from) || isNotePath(event.to) : isNotePath(event.path)
+    if (!relevant) return
+    const key = event.type === 'rename' ? `rename:${event.from}` : `${event.type}:${event.path}`
+    this.pendingEvents.set(key, event)
+    // 防抖：同一窗口内的事件合并处理，避免外部连写把画布打散。
+    if (this.debounceTimer !== null) return
+    this.debounceTimer = setTimeout(() => {
+      this.debounceTimer = null
+      void this.flushPendingEvents()
+    }, WATCH_DEBOUNCE_MS)
+  }
+
+  private async flushPendingEvents(): Promise<void> {
+    const events = [...this.pendingEvents.values()]
+    this.pendingEvents.clear()
+    for (const event of events) {
+      try {
+        await this.handleStorageEvent(event)
+      } catch (error) {
+        this.ctx.logger.warn('处理外部文件变更失败', error)
+      }
+    }
+  }
+
+  private async handleStorageEvent(event: StorageEvent): Promise<void> {
+    if (event.type === 'rename') {
+      const { from, to } = event
+      if (!isNotePath(from)) return
+      const record = this.findByPath(from)
+      if (!record) {
+        // 旧路径没有节点（外部新建后马上改名）：按新路径补节点。
+        await this.handleExternalArrive(to)
+        return
+      }
+      if (!isNotePath(to)) return
+      const data = noteData(record)
+      const conflict = this.findByPath(to)
+      if (!data || (conflict && conflict.id !== record.id)) return
+      // 只改 path：节点 id / form / links / 画布位置都不动。
+      this.ctx.nodes.update(record.id, NOTE_OWNER, { ...data, path: to } as unknown as NodeData)
+      this.emitChanged({ node: record.id, path: to })
+      await this.syncIndex(record.id)
+      return
+    }
+    const path = event.path ?? ''
+    if (!isNotePath(path)) return
+    const record = this.findByPath(path)
+    if (event.type === 'delete') {
+      // 用户画布节点不删：触发内容刷新后按缺失占位显示。
+      if (!record) return
+      this.emitChanged({ node: record.id, path })
+      await this.deleteIndex(record.id)
+      return
+    }
+    if (record) {
+      this.emitChanged({ node: record.id, path })
+      await this.syncIndex(record.id)
+      return
+    }
+    await this.handleExternalArrive(path)
+  }
+
+  private async handleExternalArrive(path: string): Promise<void> {
+    if (!isNotePath(path) || this.findByPath(path)) return
+    const form = await this.defaultForm()
+    this.ctx.nodes.spawn(NOTE_OWNER, { kind: 'markdown', path, form } satisfies NoteData as NodeData)
+    this.emitChanged({ path })
+    await this.syncIndexByPath(path)
+  }
+
+  private async syncIndexByPath(path: string): Promise<void> {
+    const record = this.findByPath(path)
+    if (record) await this.syncIndex(record.id)
+  }
+
   async rename(id: string, to: string): Promise<void> {
     const record = this.ctx.nodes.get(id)
     const data = record ? noteData(record) : null
@@ -548,6 +756,24 @@ export class NoteServiceImpl extends Service implements NoteService {
     if (await this.storage.read(next).catch(() => null)) throw new Error(`目标路径已被占用：${next}`)
     await this.storage.rename(data.path, next)
     this.ctx.nodes.update(id, NOTE_OWNER, { ...data, path: next } as unknown as NodeData)
+    await this.syncIndex(id)
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('skein:content-changed', { detail: { node: id, path: next } }))
+    }
+  }
+
+  async rebind(id: string, path: string): Promise<void> {
+    const record = this.ctx.nodes.get(id)
+    const data = record ? noteData(record) : null
+    if (!record || !data) throw new Error(`未知笔记：${id}`)
+    const next = path.trim().replace(/\\/g, '/').replace(/^\/+/, '')
+    if (!next || !next.toLowerCase().endsWith('.md')) throw new Error('目标必须是 .md 文件')
+    if (next === data.path) return
+    const existing = this.findByPath(next)
+    if (existing && existing.id !== id) throw new Error(`目标路径已被占用：${next}`)
+    if (!(await this.storage.read(next).catch(() => null))) throw new Error(`目标文件不存在：${next}`)
+    this.ctx.nodes.update(id, NOTE_OWNER, { ...data, path: next } as unknown as NodeData)
+    await this.syncIndex(id)
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('skein:content-changed', { detail: { node: id, path: next } }))
     }
@@ -566,6 +792,7 @@ export class NoteServiceImpl extends Service implements NoteService {
     await Promise.all(versions.map((version) => this.storage.delete(version.path).catch(() => undefined)))
     await this.clearDraft(id)
     this.ctx.nodes.remove(id, NOTE_OWNER)
+    await this.deleteIndex(id)
     for (const candidate of [...this.ctx.nodes.list(NOTE_OWNER)]) {
       const note = noteData(candidate)
       if (note?.links?.includes(id)) {
@@ -653,7 +880,12 @@ export class NoteServiceImpl extends Service implements NoteService {
     }
     const source = options.source ?? `# ${title}\n\n`
     await this.storage.write(path, encoder.encode(source))
-    const record = this.ctx.nodes.spawn(NOTE_OWNER, { kind: 'markdown', path } satisfies NoteData as NodeData)
+    const form = await this.defaultForm()
+    const record = this.ctx.nodes.spawn(
+      NOTE_OWNER,
+      { kind: 'markdown', path, form } satisfies NoteData as NodeData,
+    )
+    await this.syncIndex(record.id)
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('skein:content-changed', { detail: { path } }))
     }
@@ -702,6 +934,7 @@ export class NoteServiceImpl extends Service implements NoteService {
       expectedHash: current.hash,
     })
     await this.clearDraft(id)
+    await this.syncIndex(id)
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('skein:content-changed', { detail: { path: data.path } }))
     }
@@ -895,6 +1128,35 @@ export async function apply(ctx: Context): Promise<void> {
   ctx.protocols.registerProtocol(NOTE_OWNER, noteProtocol(service))
   await service.refresh()
   await service.loadCallouts()
+  service.startWatch()
+  ctx.effect(() => () => service.stopWatch())
+  ctx.inject(['settings'], (sub) => {
+    service.setSettings(sub.settings)
+    sub.effect(() => () => service.setSettings(undefined))
+    sub.effect(() =>
+      sub.settings.section({
+        id: 'note',
+        title: '笔记',
+        description: '新建笔记的默认形态。',
+        items: [
+          {
+            key: 'note.defaultForm',
+            label: '新笔记默认形态',
+            description: '新建笔记在画布上使用的默认形态；不会改写已有节点。',
+            kind: 'select',
+            default: 'card',
+            options: NOTE_FORM_ORDER.map((form) => ({ value: form, label: NOTE_FORM_LABELS[form] })),
+          },
+        ],
+      }),
+    )
+  })
+  // index 由 meta 插件提供；缺它时静默跳过，出现时补一次全量对齐。
+  ctx.inject(['index'], (sub) => {
+    service.setIndex(sub.index)
+    sub.effect(() => () => service.setIndex(undefined))
+    void service.refreshIndex()
+  })
   ctx.inject(['screen'], (sub) => {
     const screen = (sub as unknown as { screen?: Screen }).screen
     service.setScreen(screen)
@@ -922,6 +1184,39 @@ export async function apply(ctx: Context): Promise<void> {
           return
         }
         await service.delete(id)
+      }),
+    )
+    sub.effect(() =>
+      sub.commands.register({ plugin: 'text', name: 'save' }, async (args) => {
+        const record = typeof args === 'object' && args !== null ? (args as Record<string, unknown>) : {}
+        const id = typeof record.id === 'string' ? record.id : ''
+        const source = typeof record.source === 'string' ? record.source : null
+        const baseHash = typeof record.baseHash === 'string' ? record.baseHash : undefined
+        if (!id || source === null) throw new Error('text.save 需要 { id, source }')
+        await service.save(id, source, baseHash)
+      }),
+    )
+    sub.effect(() =>
+      sub.commands.register({ plugin: 'text', name: 'form' }, async (args) => {
+        const record = typeof args === 'object' && args !== null ? (args as Record<string, unknown>) : {}
+        const id = typeof record.id === 'string' ? record.id : ''
+        if (!id) throw new Error('text.form 需要 { id }')
+        const form = typeof record.form === 'string' ? record.form : ''
+        if (!form) {
+          service.cycleForm(id)
+          return
+        }
+        if (!NOTE_FORM_ORDER.includes(form as NoteForm)) throw new Error(`未知笔记形态：${form}`)
+        service.setForm(id, form as NoteForm)
+      }),
+    )
+    sub.effect(() =>
+      sub.commands.register({ plugin: 'text', name: 'rebind' }, async (args) => {
+        const record = typeof args === 'object' && args !== null ? (args as Record<string, unknown>) : {}
+        const id = typeof record.id === 'string' ? record.id : ''
+        const path = typeof record.path === 'string' ? record.path : ''
+        if (!id || !path) throw new Error('text.rebind 需要 { id, path }')
+        await service.rebind(id, path)
       }),
     )
   })

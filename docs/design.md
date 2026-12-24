@@ -1,6 +1,8 @@
 # Skein 设计
 
-> 状态：v3（在 v2 基础上把 §13 / §14 从“固定壳 / 按钮优先”改成直接操作；§6.2 / §6.3 补齐 screen 角色与统一拖拽协议）。§0–§11 的骨架不变，§12–§16 见各节。U1–U14 已定，§10.2 无未决。V0–V4 已落地；Tauri 壳已编译、cargo test 通过，GUI 经 WSLg 在 Windows 桌面打开，见 [implementation.md](implementation.md)。本文件即 `design.md`，v1 设计已删除，git 历史可追。
+> 历史设计文档：文中早期的 workspace 模型、旧界面与迁移章节只作为设计背景；当前实现以 [architecture.md](architecture.md)、[node-protocol.md](node-protocol.md) 与 [stage.md](stage.md) 为准。
+
+> 状态：v3（在 基础上把 §13 / §14 从“固定壳 / 按钮优先”改成直接操作；§6.2 / §6.3 补齐 screen 角色与统一拖拽协议）。§0–§11 的骨架不变，§12–§16 见各节。U1–U14 已定，§10.2 无未决。V0–V4 已落地；Tauri 壳已编译、cargo test 通过，GUI 经 WSLg 在 Windows 桌面打开，见 [implementation.md](implementation.md)。本文件即 `design.md`，v1 设计已删除，git 历史可追。
 > 约定：标"未决"的不是已定；全文只有一个未决清单，在文末。
 
 > 全文分三层，后一层只能引用前一层：**公理**（不可协商的判断，§1）→ **机制**（服务公理的运行时结构，§4–§6）→ **实现**（契约、包、代码规范，§7–§9）。旧文里的 L1 / L3 不再使用。
@@ -876,7 +878,7 @@ Node 只用于开发工具链，不是运行时——Cordis 跑在 WebView 里�
 6. bundle 只钉版本、顺序与可关闭标记。换实现 = 换包；契约在 protocol / 能力契约包时消费者不改，契约在插件包时换 provider 需要迁移消费者。
 7. 一个包只承担一个域（§4.6）；`meta-sqlite` 同时 provide `meta` + `index` 是同一实现的两种视图，不算两个域。
 
-非插件包：`@skein/host`（Tauri app + bootstrap）、`@skein/protocol`（core types）、`@skein/core-capability-contract`（核心能力扩展契约，types-only）、`@skein/bundle-default`（组装清单）。
+非插件包：`@skein/host`（Tauri app + bootstrap）、`@skein/protocol`（core types）、`@skein/core-capability-contract`（核心能力扩展契约，types-only）、`@skein/bundle`（组装清单）。
 
 ### 8.4 包清单
 
@@ -886,17 +888,17 @@ Node 只用于开发工具链，不是运行时——Cordis 跑在 WebView 里�
 @skein/plugin-storage-fs  storage provider
 @skein/core-capability-contract types only，核心能力扩展契约（index 等）
 @skein/plugin-meta-sqlite meta + index provider（实现 core-capability-contract）
-@skein/plugin-text        md codec + block view + index 抽取（type-only 依赖 core-capability-contract）
-@skein/plugin-commands    命令注册表 + 命令适配器
+@skein/plugin-text        md 渲染、块定位与笔记契约库
+@skein/plugin-commands    命令注册表
+@skein/plugin-screen      唯一浮层栈、焦点与 toast
 @skein/plugin-settings    设置分区注册 / app-data 持久化 / 设置面板
-@skein/plugin-ui          UI Tree / 布局 / 角色 / 拖拽
-@skein/plugin-workspace   WorkspaceDoc 的加载 / 保存 / 迁移
-@skein/plugin-map         canvas view
-@skein/plugin-explorer    文件树 / 侧栏
-@skein/plugin-search      搜索 / 快速切换（type-only 依赖 core-capability-contract）
-@skein/plugin-account     账户（后置）
-@skein/plugin-history     快照 / 对账（后置）
-@skein/bundle-default     插件 + 版本 + 顺序
+@skein/plugin-stage       舞台节点与 surface role 宿主
+@skein/plugin-workbench   画布 / 列表 / 停靠栏 / 连接
+@skein/plugin-note        Markdown 笔记、文件同步、保存 / 历史 / 附件、索引
+@skein/plugin-editor      Live Preview、EditSession、desk / 浮窗 / pane
+@skein/plugin-search      读取 index 的笔记搜索（type-only 依赖 core-capability-contract）
+@skein/bundle             插件 + 版本 + 顺序
+（其余 feature 插件：block / label / entry / relation / organize / status / toolbar / help / command-palette / appearance / i18n / settings / todos / schedule / ai / pdf / export-pdf / macro / markdown-view / pointer）
 ```
 
 ### 8.5 仓库拓扑
@@ -912,7 +914,7 @@ Turborepo 只负责 JS 侧任务图与缓存；Rust 用 cargo 增量 + sccache�
 - `pnpm pack` 每个包，在空目录装一遍，验证没有漏依赖。
 - Changesets 检查 `peerDependencies` 范围。
 - Turborepo 只开本地缓存；远程缓存后置。
-- 构建时 `bundle-default` 依赖各插件包，`pnpm install` + build 产出 app。
+- 构建时 `bundle` 依赖各插件包，`pnpm install` + build 产出 app。
 - 运行时安装（Obsidian 式）后置，需要签名与沙箱。
 
 ### 8.7 包内：纯核心 + 效应边界
@@ -978,7 +980,7 @@ v1 不是"功能最小集"，是"验证一个论断"：**用户能不能在不�
 |---|---|---|---|
 | V0 | 打开工作区，视角还在 | storage / meta / ui / commands / workspace | 宿主与骨架能跑 |
 | V1 | md 变成卡片，位置持久 | text | 文件 ↔ 节点 |
-| V2 | 卡片拖进工具栏变成按钮 | commands 的 button adapter | **空间自由化是真的** |
+| | 卡片拖进工具栏变成按钮 | commands 的 button adapter | **空间自由化是真的** |
 | V3 | 编辑并保存，外部改动可见 | — | 内容闭环 |
 | V4 | 10k 全量投影 <0.5s、拷走可读 | — | 规模与自足 |
 
@@ -994,7 +996,7 @@ v1 不是"功能最小集"，是"验证一个论断"：**用户能不能在不�
 - 验收：`(note, card)` adapter；placement 持久化；md ↔ 节点一一对应；改文件名后卡片仍指向同一 note（UUID 生效）。
 - 不做：工具栏、换容器。
 
-**V2 空间自由化**
+**空间自由化**
 
 - 看到：把卡片拖进 dock，变成按钮；拖回画布，变回卡片；md 一个字节没变。
 - 验收：角色重解析；doc 只改 parent / placement；md hash 不变；重启后形态不变（形态在 doc 结构里，不在运行时）。
@@ -1028,7 +1030,7 @@ v1 不是"功能最小集"，是"验证一个论断"：**用户能不能在不�
 
 ### 9.4 排序原则
 
-先做最可能证伪的那一段：V2 是产品论断本身，所以 V0 / V1 只做到"能验证 V2"的程度，不提前打磨。V3 / V4 是补全，不是赌注。
+先做最可能证伪的那一段：是产品论断本身，所以 V0 / V1 只做到"能验证"的程度，不提前打磨。V3 / V4 是补全，不是赌注。
 
 ### 9.5 v1 不做
 
@@ -1124,7 +1126,7 @@ v1 不是"功能最小集"，是"验证一个论断"：**用户能不能在不�
 | 外部编辑支持但不建议，兜底薄 | 不假装能管住用户的文件 | 自动修引用 |
 | 函数式核心 + 白名单例外 | 可测、可推导；Cordis 在边界 | OO 领域模型、Immer、fp-ts |
 | 独立 package，bundle 钉版本 | 换实现 = 换包；契约位置决定消费者是否要改 | repo 作为组装单位 |
-| 先做最可能证伪的 V2 | 产品论断优先于功能完整 | 按模块横切的里程碑 |
+| 先做最可能证伪的 | 产品论断优先于功能完整 | 按模块横切的里程碑 |
 | 迁移者为基，原生为增量 | 先拿有存量痛点的用户，再靠自由化扩圈 | 一上来打原生用户 |
 | EntityRef 用 UUID，映射放 `.skein/ids.json` | rename 不断链；ref 与路径解耦；不污染 md | 写 frontmatter；路径即身份 |
 | `ref` 与 `children` 互斥 | 一个节点要么是引用，要么是结构，渲染不歧义 | 单节点混合"笔记即画布" |

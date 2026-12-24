@@ -47,24 +47,24 @@ const blockData = (record: NodeRecord): BlockNodeData | null => {
   }
 }
 
-const STYLE_ID = 'skein-block-v2-style'
+const STYLE_ID = 'skein-block-style'
 const CSS = `
-.skein-block-card-v2 { display: flex; flex-direction: column; gap: 6px; width: 100%; height: 100%; box-sizing: border-box;
+.skein-block-card { display: flex; flex-direction: column; gap: 6px; width: 100%; height: 100%; box-sizing: border-box;
   padding: 12px 14px; overflow: hidden; color: var(--skein-text); background: var(--skein-bg-secondary);
   border: 1px solid var(--skein-border); border-left: 3px solid var(--skein-accent);
   border-radius: var(--skein-radius-m); box-shadow: var(--skein-shadow-1); cursor: pointer; }
-.skein-block-card-v2:hover { border-color: var(--skein-border-strong); background: var(--skein-bg-elevated); }
-.skein-block-card-v2 .skein-block-text { color: var(--skein-text); font-size: 13px; line-height: 1.55;
+.skein-block-card:hover { border-color: var(--skein-border-strong); background: var(--skein-bg-elevated); }
+.skein-block-card .skein-block-text { color: var(--skein-text); font-size: 13px; line-height: 1.55;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.skein-block-card-v2 .skein-block-source { margin-top: auto; color: var(--skein-text-faint);
+.skein-block-card .skein-block-source { margin-top: auto; color: var(--skein-text-faint);
   font: 10.5px/1.4 var(--skein-font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.skein-block-card-v2.is-missing { border-style: dashed; border-color: var(--skein-danger); }
-.skein-block-card-v2.is-missing .skein-block-text { color: var(--skein-danger); }
-.skein-block-row-v2 { display: flex; align-items: center; gap: 10px; width: 100%; height: 100%; box-sizing: border-box;
+.skein-block-card.is-missing { border-style: dashed; border-color: var(--skein-danger); }
+.skein-block-card.is-missing .skein-block-text { color: var(--skein-danger); }
+.skein-block-row { display: flex; align-items: center; gap: 10px; width: 100%; height: 100%; box-sizing: border-box;
   padding: 0 10px; color: var(--skein-text); background: var(--skein-bg-secondary); border: 1px solid var(--skein-border);
   border-left: 3px solid var(--skein-accent); border-radius: var(--skein-radius-m); }
-.skein-block-row-v2 .skein-block-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-.skein-block-shortcut-v2 { display: flex; align-items: center; gap: 6px; width: 100%; height: 100%; padding: 0 10px;
+.skein-block-row .skein-block-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.skein-block-shortcut { display: flex; align-items: center; gap: 6px; width: 100%; height: 100%; padding: 0 10px;
   box-sizing: border-box; overflow: hidden; color: var(--skein-text-muted); background: var(--skein-bg-secondary);
   border: 1px solid var(--skein-border); border-radius: var(--skein-radius-m); font-size: 11.5px; cursor: pointer; }
 `
@@ -152,7 +152,7 @@ const renderCard = (service: BlockService, node: NodeRecord, context: Parameters
   injectStyle()
   const data = service.read(node)
   const root = document.createElement('div')
-  root.className = 'skein-block-card-v2'
+  root.className = 'skein-block-card'
   const text = document.createElement('div')
   text.className = 'skein-block-text'
   text.textContent = snippet(data?.text ?? '')
@@ -180,7 +180,7 @@ const renderRow = (service: BlockService, node: NodeRecord, context: Parameters<
   injectStyle()
   const data = service.read(node)
   const root = document.createElement('div')
-  root.className = 'skein-block-row-v2'
+  root.className = 'skein-block-row'
   const glyph = document.createElement('span')
   glyph.textContent = '¶'
   glyph.style.cssText = 'color:var(--skein-accent);font:12px/1 var(--skein-font-mono)'
@@ -195,7 +195,7 @@ const renderShortcut = (service: BlockService, node: NodeRecord, context: Parame
   injectStyle()
   const data = service.read(node)
   const root = document.createElement('div')
-  root.className = 'skein-block-shortcut-v2'
+  root.className = 'skein-block-shortcut'
   const glyph = document.createElement('span')
   glyph.textContent = '¶'
   const text = document.createElement('span')

@@ -4,7 +4,9 @@
   "type": "module",
   "description": "Cordis UI 公共指针会话服务：统一 pointer capture、阈值、释放与取消。",
   "sideEffects": false,
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -14,7 +16,9 @@
       "default": "./dist/index.js"
     }
   },
-  "scripts": { "build": "tsc -b" },
+  "scripts": {
+    "build": "tsc -b"
+  },
   "peerDependencies": {
     "@skein/protocol": "workspace:*",
     "cordis": "^4.0.0-rc.13"

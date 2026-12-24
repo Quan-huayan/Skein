@@ -2,7 +2,7 @@
   "name": "@skein/plugin-search",
   "version": "0.0.0",
   "type": "module",
-  "description": "搜索 / 快速切换：只消费 index 与 commands，向顶栏贡献搜索命令。",
+  "description": "笔记搜索：查 note 节点的路径、标题和正文，结果行复用 note 协议 row role。",
   "sideEffects": false,
   "files": [
     "dist"
@@ -22,11 +22,20 @@
   "peerDependencies": {
     "@skein/protocol": "workspace:*",
     "cordis": "^4.0.0-rc.13",
-    "@skein/core-capability-contract": "workspace:*"
+    "@skein/core-capability-contract": "workspace:*",
+    "@skein/plugin-protocols": "workspace:*",
+    "@skein/plugin-note": "workspace:*",
+    "@skein/plugin-markdown-view": "workspace:*"
   },
   "devDependencies": {
     "@skein/protocol": "workspace:*",
     "cordis": "4.0.0-rc.13",
-    "@skein/core-capability-contract": "workspace:*"
+    "@skein/core-capability-contract": "workspace:*",
+    "@skein/plugin-protocols": "workspace:*",
+    "@skein/plugin-note": "workspace:*",
+    "@skein/plugin-markdown-view": "workspace:*",
+    "@skein/plugin-storage-fs": "workspace:*",
+    "@skein/plugin-commands": "workspace:*",
+    "@skein/plugin-meta-sqlite": "workspace:*"
   }
 }

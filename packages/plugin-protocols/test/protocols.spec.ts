@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { boot, type BootedApp } from '@skein/host'
 import { memoryFs, memoryStore } from '@skein/host/dev'
-import { bundle } from '@skein/bundle-default'
+import { bundle } from '@skein/bundle'
 import type { NodeRecord, SkeinBundle } from '@skein/protocol'
 import protocols from '../src/index.js'
 import storage from '@skein/plugin-storage-fs'

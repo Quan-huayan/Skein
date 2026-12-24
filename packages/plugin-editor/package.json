@@ -2,7 +2,7 @@
   "name": "@skein/plugin-editor",
   "version": "0.0.0",
   "type": "module",
-  "description": "editor view + desk / float surfaces + live preview；只消费 notes 契约。",
+  "description": "编辑器：Live Preview / 分栏预览、文件历史、草稿与 Undo。",
   "sideEffects": false,
   "files": [
     "dist"
@@ -32,12 +32,26 @@
   "peerDependencies": {
     "@skein/plugin-text": "workspace:*",
     "@skein/protocol": "workspace:*",
-    "cordis": "^4.0.0-rc.13"
+    "cordis": "^4.0.0-rc.13",
+    "@skein/plugin-note": "workspace:*",
+    "@skein/plugin-protocols": "workspace:*"
   },
   "devDependencies": {
     "@skein/plugin-text": "workspace:*",
     "@skein/protocol": "workspace:*",
-    "cordis": "4.0.0-rc.13"
+    "cordis": "4.0.0-rc.13",
+    "@skein/plugin-note": "workspace:*",
+    "@skein/host": "workspace:*",
+    "@skein/plugin-storage-fs": "workspace:*",
+    "@skein/plugin-meta-sqlite": "workspace:*",
+    "@skein/plugin-protocols": "workspace:*",
+    "@skein/plugin-commands": "workspace:*",
+    "@skein/plugin-screen": "workspace:*",
+    "@skein/plugin-settings": "workspace:*",
+    "@skein/plugin-markdown-view": "workspace:*",
+    "@skein/plugin-pointer": "workspace:*",
+    "@skein/plugin-workbench": "workspace:*",
+    "@skein/plugin-block": "workspace:*"
   },
   "dependencies": {
     "@codemirror/commands": "6.11.1",

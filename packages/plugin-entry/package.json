@@ -2,9 +2,11 @@
   "name": "@skein/plugin-entry",
   "version": "0.0.0",
   "type": "module",
-  "description": "外部软件入口：把 URL、Deep Link 和插件注册的入口变成可拖拽节点。",
+  "description": "协议化的外部软件入口：entry 节点只存 owner/data，协议实现 card/row/shortcut 与打开动作。",
   "sideEffects": false,
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -19,10 +21,13 @@
   },
   "peerDependencies": {
     "@skein/protocol": "workspace:*",
-    "cordis": "^4.0.0-rc.13"
+    "cordis": "^4.0.0-rc.13",
+    "@skein/plugin-protocols": "workspace:*"
   },
   "devDependencies": {
     "@skein/protocol": "workspace:*",
-    "cordis": "4.0.0-rc.13"
+    "cordis": "4.0.0-rc.13",
+    "@skein/plugin-protocols": "workspace:*",
+    "@skein/plugin-storage-fs": "workspace:*"
   }
 }

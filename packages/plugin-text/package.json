@@ -2,7 +2,7 @@
   "name": "@skein/plugin-text",
   "version": "0.0.0",
   "type": "module",
-  "description": "md codec + note cards + block + assets/history + notes 契约；编辑器在 @skein/plugin-editor。",
+  "description": "Markdown 渲染、块定位与笔记契约库（无 UI/插件外壳）。",
   "sideEffects": false,
   "files": [
     "dist"
@@ -10,11 +10,6 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
-    ".": {
-      "development": "./src/index.ts",
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    },
     "./markdown": {
       "development": "./src/domain/markdown.ts",
       "types": "./dist/domain/markdown.d.ts",
@@ -35,19 +30,11 @@
     "build": "tsc -b"
   },
   "peerDependencies": {
-    "@skein/core-capability-contract": "workspace:*",
     "@skein/protocol": "workspace:*",
     "cordis": "^4.0.0-rc.13"
   },
   "devDependencies": {
-    "@codemirror/commands": "6.11.1",
-    "@codemirror/lang-markdown": "6.5.2",
-    "@codemirror/search": "^6.7.3",
-    "@codemirror/state": "6.7.6",
-    "@codemirror/view": "6.43.15",
-    "@skein/core-capability-contract": "workspace:*",
     "@skein/protocol": "workspace:*",
-    "codemirror": "6.0.2",
     "cordis": "4.0.0-rc.13"
   },
   "dependencies": {

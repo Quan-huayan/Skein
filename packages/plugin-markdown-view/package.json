@@ -4,7 +4,9 @@
   "type": "module",
   "description": "按需读取 vault Markdown 并展示阅读层；供 label 说明和 note 协议复用。",
   "sideEffects": false,
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

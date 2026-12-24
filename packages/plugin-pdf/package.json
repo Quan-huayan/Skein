@@ -2,7 +2,7 @@
   "name": "@skein/plugin-pdf",
   "version": "0.0.0",
   "type": "module",
-  "description": "PDF 文献管理：vault 内 PDF + 元数据索引、库面板、阅读器与文献笔记。",
+  "description": "PDF 文献：复用旧库面板 / 阅读器，文献节点与卡片协议按 owner/protocol 呈现。",
   "sideEffects": false,
   "files": [
     "dist"
@@ -33,12 +33,22 @@
     "@skein/protocol": "workspace:*",
     "@skein/plugin-text": "workspace:*",
     "cordis": "^4.0.0-rc.13",
-    "@skein/plugin-status": "workspace:*"
+    "@skein/plugin-status": "workspace:*",
+    "@skein/plugin-protocols": "workspace:*"
   },
   "devDependencies": {
     "@skein/protocol": "workspace:*",
     "@skein/plugin-text": "workspace:*",
     "cordis": "4.0.0-rc.13",
-    "@skein/plugin-status": "workspace:*"
+    "@skein/plugin-status": "workspace:*",
+    "@skein/host": "workspace:*",
+    "@skein/plugin-protocols": "workspace:*",
+    "@skein/plugin-storage-fs": "workspace:*",
+    "@skein/plugin-commands": "workspace:*",
+    "@skein/plugin-screen": "workspace:*",
+    "@skein/plugin-note": "workspace:*",
+    "@skein/plugin-markdown-view": "workspace:*",
+    "@skein/plugin-pointer": "workspace:*",
+    "@skein/plugin-workbench": "workspace:*"
   }
 }

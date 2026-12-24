@@ -1,24 +1,13 @@
-import type { DocOp, Node, WorkspaceDoc } from './doc.js'
 import type { StorageEvent } from './events.js'
 import type {
-  Box,
   CommandContribution,
   CommandContributionEntry,
   CommandRef,
   Constraints,
-  DragPayload,
-  DropPlan,
   Hash,
-  LayoutKind,
-  LinkForm,
-  MenuItem,
   NodeId,
-  Point,
-  Rect,
   RoleName,
   Size,
-  Transform,
-  WorldView,
 } from './types.js'
 
 export interface StorageEntry {
@@ -68,74 +57,6 @@ export interface Commands {
   contributions(placement?: string): CommandContributionEntry[]
 }
 
-export interface Frame {
-  at: number
-  boxes: Record<NodeId, Box>
-}
-
-export interface Camera {
-  readonly container: NodeId
-  readonly x: number
-  readonly y: number
-  readonly zoom: number
-  set(next: Partial<Transform>): void
-  pan(dx: number, dy: number): void
-  zoomAt(point: Point, factor: number): void
-}
-
-export interface RenderContext {
-  node: Node
-  role: RoleName
-  ui: UI
-  /** 该节点占用的 DOM 容器，由 ui 创建与定位。 */
-  element: HTMLElement
-  /** free 角色的子节点层；其他角色为 null。adapter 不该直接改它的 transform。 */
-  layer: HTMLElement | null
-}
-
-/** 角色适配器按 `(itemType, role)` 注册；它就是 UI Tree 的节点类型。 */
-export interface RoleAdapter {
-  /** 声明了才遍历 children。 */
-  layout?: LayoutKind
-  /** 有序子角色候选；第一个是默认。 */
-  accept?: RoleName[]
-  measure?(node: Node, constraints: Constraints): Size
-  render?(node: Node, ctx: RenderContext): void
-  destroy?(node: Node, ctx: RenderContext): void
-  /** 单击：返回要执行的命令，不塞闭包。 */
-  activate?(node: Node): CommandRef | void
-  menu?(node: Node): MenuItem[]
-  /** 内容落点：结构落点由 role.accept 负责。 */
-  acceptsDrop?(node: Node, payload: DragPayload): DropPlan | null
-  anchors?(node: Node): Point[]
-  a11y?(node: Node): { label: string; role?: string }
-}
-
-export interface DragState {
-  event: PointerEvent
-  /** 从按下点到当前点的屏幕位移。 */
-  dx: number
-  dy: number
-  /** 超过阈值后为 true；未超过时仍可能是 click。 */
-  moved: boolean
-}
-
-export interface DragHandlers {
-  /** 默认 5px。 */
-  threshold?: number
-  onStart?(): void
-  onMove(state: DragState): void
-  onEnd(state: DragState): void
-  onCancel?(): void
-}
-
-/** 独立的指针拖拽会话：只管 pointer lifecycle，不管 payload 语义。 */
-export interface Drag {
-  readonly active: boolean
-  begin(payload: DragPayload, event: PointerEvent, handlers: DragHandlers): boolean
-  cancel(): void
-}
-
 /** 一次指针拖拽会话的当前位置与位移。位移是相对 pointerdown 的屏幕像素。 */
 export interface PointerState {
   readonly event: PointerEvent
@@ -178,107 +99,6 @@ export interface Pointer {
   readonly active: boolean
   begin(event: PointerEvent, handlers: PointerHandlers, options?: PointerOptions): boolean
   cancel(): boolean
-}
-
-export interface ScreenMount {
-  /** 重新应用当前 screen 投影（视图 surface 异步创建后调用）。 */
-  refresh(): void
-  dispose(): void
-}
-
-export type ScreenNodeMount = (node: Node) => {
-  element: HTMLElement
-  title?: string
-  dirty?: boolean
-  childHost?: HTMLElement
-  dispose?(): void
-} | null
-
-export type TabDropMode =
-  | 'move'
-  | 'duplicate'
-  | 'float'
-  | 'dock-left'
-  | 'dock-right'
-  | 'dock-bottom'
-  | 'split-left'
-  | 'split-right'
-  | 'split-up'
-  | 'split-down'
-
-export interface TabDrop {
-  mode: TabDropMode
-  containerId?: string
-  index?: number
-}
-
-export interface ScreenMountOptions {
-  active?: (containerId: string) => string | null
-  onActivate?: (containerId: string, childId: string) => void
-  onClose?: (childId: string) => void
-  onDropTab?: (
-    childId: string,
-    point: { x: number; y: number },
-    drop: TabDrop,
-  ) => void
-}
-
-export interface UI {
-  mount(host: HTMLElement): void
-  /** 唯一树入口：workspace 投影，ui 不持有 doc。 */
-  applyDoc(doc: WorkspaceDoc): void
-  /** screen 树的增量 renderer；screen 节点按 node id 复用 element。 */
-  mountScreen(
-    host: HTMLElement,
-    mount: ScreenNodeMount,
-    options?: ScreenMountOptions,
-  ): ScreenMount
-
-  measure(id: NodeId, constraints: Constraints): Size
-  box(id: NodeId): Box
-  absolute(id: NodeId): Box
-  /** free only；非 free 直接报错。 */
-  setBox(id: NodeId, box: Partial<Box>): void
-  /** free only。 */
-  setTransform(id: NodeId, transform: Transform): void
-  toLocal(id: NodeId, point: Point): Point
-  toWorld(id: NodeId, point: Point): Point
-
-  hitTest(point: Point): NodeId | null
-  query(rect: Rect): NodeId[]
-  invalidate(id?: NodeId): void
-  /** 纯函数：不跑 layout。 */
-  sample(t: number): Frame
-  camera(container: NodeId): Camera
-  /** 进入「从此节点建立连接」模式；下一次点击目标节点完成连接。 */
-  startConnect(id: NodeId): void
-  /** port pointerdown 直接开始拉线。 */
-  beginConnectDrag(id: NodeId, event: PointerEvent): void
-  /** 把某个关系节点的标签变成内联输入框，并选中原文。 */
-  editLabel(id: NodeId): void
-  /** 在 pill / tag / card 三种关系形态间循环；形态写回 node.state。 */
-  cycleLinkForm(id: NodeId): void
-  /** 插件可以按 node.type 接管 screen 树里的节点，而不必修改 ViewHost。 */
-  registerScreenType(type: string, mount: ScreenNodeMount): () => void
-
-  registerItemType(type: string, spec: { supports: RoleName[] }): () => void
-  registerRole(type: string, role: RoleName, adapter: RoleAdapter): () => void
-  /** 当前 world 视图。视图是呈现选择，不写回 doc。 */
-  view(): WorldView
-  /** 切换 world 视图；不改 workspace.json，只更新 Meta。 */
-  setView(view: WorldView): void
-  /** ViewState 是 Meta 缓存；把待写队列落干，供关闭前/测试用。 */
-  flushViewState(): Promise<void>
-}
-
-/** 拥有 WorkspaceDoc 的加载、保存、迁移。 */
-export interface Workspace {
-  doc(): WorkspaceDoc
-  /** 本次启动是否新建了种子 doc（用于 text 首次铺卡）。 */
-  readonly fresh: boolean
-  apply(op: DocOp): Promise<void>
-  save(): Promise<void>
-  flush(): Promise<void>
 }
 
 /** 打包时只钉版本与顺序；isolate 由 bootstrap 展开成 ctx.isolate。 */

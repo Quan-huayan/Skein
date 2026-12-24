@@ -3,8 +3,6 @@ import type {
   NodeData,
   NodeId,
   NodeRecord,
-  Screen,
-  ScreenOverlay,
   SettingItem,
   SettingSection,
   Settings,
@@ -82,8 +80,6 @@ const readPanelOpen = (record: NodeRecord | null | undefined): boolean | null =>
 const VALUES_KEY = 'values'
 const STYLE_ID = 'skein-settings-style'
 const CSS = `
-.skein-settings-backdrop { position: fixed; inset: 0; z-index: 1200; display: flex; align-items: center;
-  justify-content: center; background: rgba(0,0,0,.5); backdrop-filter: blur(2px); }
 .skein-settings { display: flex; flex-direction: column; width: min(860px, 92vw); height: min(640px, 84vh);
   background: var(--skein-bg-secondary); color: var(--skein-text);
   border: 1px solid var(--skein-border-strong); border-radius: var(--skein-radius-l);
@@ -161,8 +157,6 @@ export class SettingsService extends Service implements Settings {
   private readonly sectionsById = new Map<string, SettingSection>()
   private values: Record<string, unknown> = {}
   private loading: Promise<void> | null = null
-  private overlay: ScreenOverlay | null = null
-  private backdrop: HTMLElement | null = null
   private panel: HTMLElement | null = null
   private stage: SettingsStage | null = null
   private nodes: SettingsNodes | null = null
@@ -170,10 +164,7 @@ export class SettingsService extends Service implements Settings {
   private openState = false
   private activeSectionId: string | null = null
 
-  constructor(
-    ctx: Context,
-    private readonly screen: Screen,
-  ) {
+  constructor(ctx: Context) {
     super(ctx, 'settings')
     // 设置存自己的 meta 分片，不跟着调用者换 scope。
     this.providerCtx = ctx
@@ -236,53 +227,19 @@ export class SettingsService extends Service implements Settings {
 
   async open(): Promise<void> {
     await this.ensureLoaded()
-    if (this.stage?.isMounted && this.nodes) {
-      this.openSurface()
-      return
-    }
-    if (this.panel) return
-    injectStyle()
-    const overlay = this.screen.overlay({
-      label: '设置',
-      className: 'skein-settings-backdrop',
-      closeOnBackdrop: true,
-      onClose: () => {
-        if (this.overlay === overlay) this.overlay = null
-        this.backdrop = null
-        this.panel = null
-        this.openState = false
-      },
-    })
-    this.overlay = overlay
-    this.backdrop = overlay.element
-    overlay.element.dataset.settings = ''
-    const panel = this.createPanel(true)
-    overlay.element.append(panel)
-    this.panel = panel
-    this.openState = true
-    this.syncPanel()
-    panel.focus()
+    if (!this.stage?.isMounted || !this.nodes) return
+    this.openSurface()
   }
 
   close(): void {
-    const overlay = this.overlay
-    if (overlay) {
-      this.overlay = null
-      overlay.close()
-      this.backdrop = null
-      this.panel = null
-      this.openState = false
-      return
-    }
     if (this.stage) this.closeSurface()
   }
 
-  private createPanel(modal: boolean): HTMLElement {
+  private createPanel(): HTMLElement {
     const panel = document.createElement('section')
     panel.className = 'skein-settings'
     panel.dataset.settingsPanel = ''
     panel.setAttribute('role', 'dialog')
-    if (modal) panel.setAttribute('aria-modal', 'true')
     panel.setAttribute('aria-label', '设置')
     panel.tabIndex = -1
     panel.addEventListener('keydown', (event) => {
@@ -353,7 +310,7 @@ export class SettingsService extends Service implements Settings {
       this.openState = open
     }
     if (this.panel && this.panel.parentElement !== host) this.panel.remove()
-    if (!this.panel) this.panel = this.createPanel(false)
+    if (!this.panel) this.panel = this.createPanel()
     if (this.panel.parentElement !== host) host.append(this.panel)
     this.syncPanel()
     this.stage?.setSurfaceHidden(node.id, open !== true)
@@ -380,12 +337,8 @@ export class SettingsService extends Service implements Settings {
     this.stage?.setSurfaceHidden(existing.id, !this.openState)
   }
 
-  /** 插件卸载：旧浮层关闭；surface 面板保留节点与打开状态，交给舞台显示占位。 */
+  /** 插件卸载：surface 面板的节点与打开状态交给舞台恢复。 */
   dispose(): void {
-    const overlay = this.overlay
-    this.overlay = null
-    overlay?.close()
-    this.backdrop = null
     this.panel = null
   }
 
@@ -599,10 +552,10 @@ const settingsSurfaceRole = (service: SettingsService): PanelRole => ({
 })
 
 export const name = 'settings'
-export const inject = ['meta', 'commands', 'screen']
+export const inject = ['meta', 'commands']
 
 export function apply(ctx: Context): void {
-  const service = new SettingsService(ctx, ctx.screen)
+  const service = new SettingsService(ctx)
   ctx.inject(['nodes', 'protocols', 'stage'], (sub) => {
     const nodes = (sub as unknown as { nodes: SettingsNodes }).nodes
     const protocols = (sub as unknown as { protocols: SettingsProtocols }).protocols

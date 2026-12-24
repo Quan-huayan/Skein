@@ -1499,12 +1499,8 @@ export class WorkbenchServiceImpl extends Service implements Workbench {
 }
 
 /**
- * 左上角停靠栏。旧 UI 的 dock 是文档里的容器；v2 这里用 workbench chrome
- * surface 还原同一块交互：卡片拖进来变成停靠项，拖出去回到画布。
- */
-/**
- * 左上角停靠栏。旧 UI 的 dock 是文档里的容器，节点停进去仍留在关系图里；
- * v2 这里把它做成 workbench 的世界容器：默认随画布相机移动（panel），
+ * 左上角停靠栏。节点停进去仍留在关系图里；这里把它做成 workbench 的世界容器：
+ * 默认随画布相机移动（panel），
  * 也可以固定在窗口位置（window）。停靠项仍是 canvas.items 里的节点，
  * 因此它们的连接由 workbench 继续绘制，而不是被当成 toolbar shortcut。
  */

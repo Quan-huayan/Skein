@@ -1,14 +1,15 @@
 import { Service, type Context } from 'cordis'
-import type { Node, NodeId, Point, SkeinError, UI, Workspace } from '@skein/protocol'
+import type { NodeId, NodeRecord, NodeData, SkeinError } from '@skein/protocol'
 
-export const ENTRY_NODE_TYPE = 'entry'
-export const ENTRY_STATE_KEY = 'entry'
+export const ENTRY_OWNER = 'entry'
+export const ENTRY_PROTOCOL = 'entry'
 export const URL_PROVIDER_KIND = 'url'
 
 export const ENTRY_CARD_SIZE = { w: 268, h: 96 } as const
 
 export const ENTRY_TONES = ['accent', 'violet', 'blue', 'green', 'amber', 'rose', 'slate', 'cyan'] as const
 export type EntryTone = (typeof ENTRY_TONES)[number]
+export type EntryRole = 'card' | 'row' | 'shortcut'
 
 export interface EntryAction {
   kind: string
@@ -18,7 +19,6 @@ export interface EntryAction {
 export interface EntryProvider {
   kind: string
   label: string
-  /** 只负责执行；回调和弹窗由调用方决定。 */
   open(action: EntryAction): Promise<void> | void
 }
 
@@ -28,7 +28,7 @@ export interface EntryProviderInfo {
 }
 
 export interface EntryDraft {
-  title: string
+  title?: string
   icon?: string
   tone?: EntryTone
   description?: string
@@ -43,6 +43,15 @@ export interface EntryPatch {
   action?: EntryAction
 }
 
+export interface EntryData extends Record<string, unknown> {
+  kind: 'entry'
+  title: string
+  icon: string
+  tone: EntryTone
+  description?: string
+  action: EntryAction
+}
+
 export interface EntryView {
   id: NodeId
   title: string
@@ -55,9 +64,9 @@ export interface EntryView {
 }
 
 export interface EntryService {
-  add(draft: EntryDraft): Promise<EntryView>
-  update(id: NodeId, patch: EntryPatch): Promise<EntryView>
-  remove(id: NodeId): Promise<boolean>
+  add(draft: EntryDraft): EntryView
+  update(id: NodeId, patch: EntryPatch): EntryView
+  remove(id: NodeId): boolean
   open(id: NodeId): Promise<void>
   list(): EntryView[]
   get(id: NodeId): EntryView | null
@@ -132,7 +141,6 @@ export function normalizeTarget(raw: string): ParsedTarget {
   if (/[\u0000-\u001f\u007f]/.test(original)) throw new EntryError('地址包含控制字符', 'invalid_url')
 
   const explicitScheme = /^([a-z][a-z0-9+.-]*):/i.exec(original)?.[1]?.toLowerCase()
-  // 像 localhost:3000 这种是主机 + 端口，不是协议，按网页地址补全。
   const looksLikeHostPort = !original.includes('://') && /^[a-z0-9.-]+:\d+(\/|$)/i.test(original)
   let target = original
   let scheme = explicitScheme
@@ -164,7 +172,6 @@ export function normalizeTarget(raw: string): ParsedTarget {
     return { target, host: scheme, scheme }
   }
 
-  // 自定义协议必须显式写成 app://…，避免把 Windows 路径之类的文本误当入口。
   if (!target.toLowerCase().startsWith(`${scheme}://`)) {
     throw new EntryError('自定义协议请写成 app://… 的形式', 'invalid_url')
   }
@@ -194,43 +201,40 @@ const normalizeAction = (raw: EntryAction): EntryAction => {
   return { ...raw, kind }
 }
 
-export function entryViewOf(id: NodeId, node: Node): EntryView | null {
-  if (node.type !== ENTRY_NODE_TYPE) return null
-  const state = asRecord(node.state?.[ENTRY_STATE_KEY])
-  const rawAction = asRecord(state.action)
-  const kind = asString(rawAction.kind)?.toLowerCase()
+export const entryData = (record: NodeRecord): EntryData | null => {
+  if (record.owner !== ENTRY_OWNER) return null
+  const data = asRecord(record.data)
+  if (data.kind !== 'entry') return null
+  const title = asString(data.title)
+  if (!title) return null
+  const action = asRecord(data.action)
+  const kind = asString(action.kind)?.toLowerCase()
   if (!kind || !PROVIDER_KIND.test(kind)) return null
-
-  const action: EntryAction = { ...rawAction, kind }
-  const title = typeof node.label === 'string' && node.label.trim() ? node.label.trim() : '入口'
   return {
-    id,
-    title,
-    icon: cleanIcon(asString(state.icon)),
-    tone: asTone(state.tone) ?? 'accent',
-    description: cleanDescription(asString(state.description)),
-    action,
-    host: hostOfAction(action),
+    kind: 'entry',
+    title: title.slice(0, TITLE_LIMIT),
+    icon: cleanIcon(asString(data.icon)),
+    tone: asTone(data.tone) ?? 'accent',
+    ...(asString(data.description) ? { description: cleanDescription(asString(data.description)) } : {}),
+    action: { ...action, kind } as EntryAction,
   }
 }
 
-const randomId = (): string => globalThis.crypto.randomUUID().slice(0, 8)
-
-const overlaps = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): boolean =>
-  a.x < b.x + b.w + 16 &&
-  a.x + a.w + 16 > b.x &&
-  a.y < b.y + b.h + 16 &&
-  a.y + a.h + 16 > b.y
+const entryView = (record: NodeRecord, data: EntryData): EntryView => ({
+  id: record.id,
+  title: data.title,
+  icon: data.icon,
+  tone: data.tone,
+  description: data.description ?? '',
+  action: data.action,
+  host: hostOfAction(data.action),
+})
 
 export class EntryServiceImpl extends Service implements EntryService {
   private readonly providerRegistry = new Map<string, EntryProvider>()
 
-  constructor(
-    ctx: Context,
-    private readonly workspace: Workspace,
-    private readonly ui: UI,
-  ) {
-    super(ctx, 'entries')
+  constructor(ctx: Context) {
+    super(ctx, 'entryNodes')
     this.registerProvider({
       kind: URL_PROVIDER_KIND,
       label: '网址 / Deep Link',
@@ -264,91 +268,75 @@ export class EntryServiceImpl extends Service implements EntryService {
   }
 
   list(): EntryView[] {
-    const views: EntryView[] = []
-    for (const node of Object.values(this.workspace.doc().nodes)) {
-      const view = entryViewOf(node.id, node)
-      if (view) views.push(view)
-    }
-    return views
+    return this.ctx.nodes
+      .list(ENTRY_OWNER)
+      .flatMap((record) => {
+        const data = entryData(record)
+        return data ? [entryView(record, data)] : []
+      })
   }
 
   get(id: NodeId): EntryView | null {
-    const node = this.workspace.doc().nodes[id]
-    return node ? entryViewOf(id, node) : null
+    const record = this.ctx.nodes.get(id)
+    if (!record) return null
+    const data = entryData(record)
+    return data ? entryView(record, data) : null
   }
 
   private requireProvider(kind: string): EntryProvider {
-    return (
-      this.providerRegistry.get(kind) ??
-      (() => {
-        throw new EntryError(`入口类型尚未注册：${kind}`, 'provider_missing')
-      })()
-    )
+    const provider = this.providerRegistry.get(kind)
+    if (!provider) throw new EntryError(`入口类型尚未注册：${kind}`, 'provider_missing')
+    return provider
   }
 
-  async add(draft: EntryDraft): Promise<EntryView> {
+  add(draft: EntryDraft): EntryView {
     const action = normalizeAction(draft.action)
     this.requireProvider(action.kind)
     const host = hostOfAction(action)
-    const title = cleanTitle(draft.title) || host || '入口'
+    const title = cleanTitle(draft.title ?? '') || host || '入口'
     if (!title) throw new EntryError('入口名称不能为空', 'invalid_entry')
-    const nodeId = `entry-${randomId()}`
-    const node: Node = {
-      id: nodeId,
-      type: ENTRY_NODE_TYPE,
-      label: title,
-      placement: { ...this.nextPlacement(), ...ENTRY_CARD_SIZE },
-      state: {
-        [ENTRY_STATE_KEY]: {
-          icon: cleanIcon(draft.icon),
-          tone: draft.tone ?? 'accent',
-          ...(draft.description?.trim() ? { description: cleanDescription(draft.description) } : {}),
-          action,
-        },
-      },
+    const data: EntryData = {
+      kind: 'entry',
+      title,
+      icon: cleanIcon(draft.icon),
+      tone: draft.tone ?? 'accent',
+      ...(draft.description?.trim() ? { description: cleanDescription(draft.description) } : {}),
+      action,
     }
-    await this.workspace.apply({ op: 'place', node, parent: this.workspace.doc().root })
-    const created = this.get(nodeId)
-    if (!created) throw new EntryError('入口节点创建失败')
-    return created
+    const record = this.ctx.nodes.spawn(ENTRY_OWNER, data as NodeData)
+    const view = this.get(record.id)
+    if (!view) throw new EntryError('入口节点创建失败')
+    return view
   }
 
-  async update(id: NodeId, patch: EntryPatch): Promise<EntryView> {
+  update(id: NodeId, patch: EntryPatch): EntryView {
     const current = this.get(id)
     if (!current) throw new EntryError('入口不存在', 'not_found')
     const action = patch.action ? normalizeAction(patch.action) : current.action
-    const providerChanged = patch.action !== undefined && action.kind !== current.action.kind
-    if (providerChanged) this.requireProvider(action.kind)
+    if (patch.action && action.kind !== current.action.kind) this.requireProvider(action.kind)
     const title = patch.title === undefined ? current.title : cleanTitle(patch.title)
     if (!title) throw new EntryError('入口名称不能为空', 'invalid_entry')
     const icon = patch.icon === undefined ? current.icon : cleanIcon(patch.icon)
     const description = patch.description === undefined ? current.description : cleanDescription(patch.description)
     const tone = patch.tone === undefined ? current.tone : (asTone(patch.tone) ?? current.tone)
-    const node = this.workspace.doc().nodes[id]
-    if (title !== node?.label) {
-      await this.workspace.apply({ op: 'setLabel', id, label: title })
+    const data: EntryData = {
+      kind: 'entry',
+      title,
+      icon,
+      tone,
+      ...(description ? { description } : {}),
+      action,
     }
-    await this.workspace.apply({
-      op: 'setState',
-      id,
-      role: ENTRY_STATE_KEY,
-      patch: {
-        icon,
-        tone,
-        ...(description ? { description } : { description: undefined }),
-        action,
-      },
-    })
-    const updated = this.get(id)
-    if (!updated) throw new EntryError('入口节点更新失败')
-    return updated
+    this.ctx.nodes.update(id, ENTRY_OWNER, data as NodeData)
+    return this.get(id) ?? (() => {
+      throw new EntryError('入口节点更新失败')
+    })()
   }
 
-  async remove(id: NodeId): Promise<boolean> {
-    const node = this.workspace.doc().nodes[id]
-    if (!node || node.type !== ENTRY_NODE_TYPE) return false
-    await this.workspace.apply({ op: 'remove', id })
-    return true
+  remove(id: NodeId): boolean {
+    const current = this.ctx.nodes.get(id)
+    if (!current || !entryData(current)) return false
+    return this.ctx.nodes.remove(id, ENTRY_OWNER)
   }
 
   async open(id: NodeId): Promise<void> {
@@ -357,56 +345,10 @@ export class EntryServiceImpl extends Service implements EntryService {
     const provider = this.requireProvider(entry.action.kind)
     await provider.open(entry.action)
   }
-
-  private nextPlacement(): Point {
-    const doc = this.workspace.doc()
-    const root = this.ui.box(doc.root)
-    let base: Point
-    if (root.w > 0 && root.h > 0) {
-      try {
-        const camera = this.ui.camera(doc.root)
-        base = {
-          x: Math.round((root.w / 2 - camera.x) / camera.zoom - ENTRY_CARD_SIZE.w / 2),
-          y: Math.round((root.h / 2 - camera.y) / camera.zoom - ENTRY_CARD_SIZE.h / 2),
-        }
-      } catch {
-        base = this.gridPlacement()
-      }
-    } else {
-      base = this.gridPlacement()
-    }
-
-    const occupied = Object.values(doc.nodes)
-      .map((node) => node.placement)
-      .filter(
-        (box): box is { x: number; y: number; w: number; h: number } =>
-          box !== undefined,
-      )
-    const candidate = { ...base, ...ENTRY_CARD_SIZE }
-    if (!occupied.some((box) => overlaps(box, candidate))) return base
-    for (let step = 1; step <= 48; step += 1) {
-      const angle = step * 0.9
-      const radius = 34 * Math.sqrt(step)
-      const point = {
-        x: Math.round(base.x + Math.cos(angle) * radius),
-        y: Math.round(base.y + Math.sin(angle) * radius),
-      }
-      if (!occupied.some((box) => overlaps(box, { ...point, ...ENTRY_CARD_SIZE }))) return point
-    }
-    return base
-  }
-
-  private gridPlacement(): Point {
-    const count = this.list().length
-    return {
-      x: 80 + (count % 3) * 300,
-      y: 80 + Math.floor(count / 3) * 128,
-    }
-  }
 }
 
 declare module 'cordis' {
   interface Context {
-    entries: EntryService
+    entryNodes: EntryService
   }
 }

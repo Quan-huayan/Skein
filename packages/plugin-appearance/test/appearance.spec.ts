@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { BootedApp } from '@skein/host'
 import { boot } from '@skein/host'
 import { memoryFs, memoryStore } from '@skein/host/dev'
-import { bundle } from '@skein/bundle-default'
+import { bundle } from '@skein/bundle'
 import { DEFAULT_THEME, THEME_KEY, TEXT_SIZE_KEY, UI_FONT_KEY } from '../src/index.js'
 
 let app: BootedApp | null = null
@@ -51,6 +51,11 @@ describe('appearance 插件', () => {
   it('设置面板里能改主题，值会持久化', async () => {
     const store = memoryStore()
     app = await boot({ host: { fs: memoryFs({}), store }, bundle })
+    const host = document.createElement('div')
+    Object.defineProperty(host, 'clientWidth', { configurable: true, value: 1280 })
+    Object.defineProperty(host, 'clientHeight', { configurable: true, value: 800 })
+    document.body.append(host)
+    app.ctx.stage.mount(host)
     await app.ctx.commands.run({ plugin: 'settings', name: 'open' })
     const select = document.querySelector<HTMLSelectElement>(
       '[data-setting="appearance.theme"] select',
@@ -60,6 +65,8 @@ describe('appearance 插件', () => {
     select!.dispatchEvent(new Event('change'))
     await waitFor(() => document.documentElement.dataset.skeinTheme === 'light')
 
+    await app.ctx.stage.unmount()
+    host.remove()
     await app.dispose()
     app = null
     app = await boot({ host: { fs: memoryFs({}), store }, bundle })

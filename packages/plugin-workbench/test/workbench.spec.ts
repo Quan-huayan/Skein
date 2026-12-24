@@ -7,10 +7,10 @@ import storage from '@skein/plugin-storage-fs'
 import markdownView from '@skein/plugin-markdown-view'
 import note from '@skein/plugin-note'
 import label from '@skein/plugin-label'
-import entry from '@skein/plugin-entry-v2'
+import entry from '@skein/plugin-entry'
 import workbench from '../src/index.js'
 import pointer from '@skein/plugin-pointer'
-import screen from '../../plugin-screen-v2/src/index.js'
+import screen from '../../plugin-screen/src/index.js'
 
 let app: BootedApp
 const stowIds = new Set<string>()
@@ -73,7 +73,7 @@ async function waitFor(check: () => boolean, timeoutMs = 1500): Promise<void> {
   }
 }
 
-describe('v2 workbench', () => {
+describe('workbench', () => {
   it('canvas 是普通节点，只存引用与位置；节点本身不存布局/type', () => {
     const record = app.ctx.labels.create('导数')
     const item = app.ctx.workbench.place(record.id, { x: 120, y: 80 })

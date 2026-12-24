@@ -3,7 +3,7 @@ import { boot, type BootedApp } from '@skein/host'
 import { memoryFs, memoryStore } from '@skein/host/dev'
 import type { SkeinBundle } from '@skein/protocol'
 import storage from '@skein/plugin-storage-fs'
-import screen from '../../plugin-screen-v2/src/index.js'
+import screen from '../../plugin-screen/src/index.js'
 import markdownView from '../src/index.js'
 
 let app: BootedApp

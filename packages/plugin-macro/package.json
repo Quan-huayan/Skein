@@ -2,7 +2,7 @@
   "name": "@skein/plugin-macro",
   "version": "0.0.0",
   "type": "module",
-  "description": "宏系统：功能命令节点、克隆、节点模板 / 宏模板，以及基于 Flowing UI 节点的可复用工作流。",
+  "description": "宏：命令节点 / 宏节点按 owner/protocol 呈现，复用旧面板与编辑器。",
   "sideEffects": false,
   "files": [
     "dist"
@@ -32,11 +32,22 @@
   "peerDependencies": {
     "@skein/protocol": "workspace:*",
     "@skein/plugin-text": "workspace:*",
-    "cordis": "^4.0.0-rc.13"
+    "cordis": "^4.0.0-rc.13",
+    "@skein/plugin-protocols": "workspace:*",
+    "@skein/plugin-note": "workspace:*"
   },
   "devDependencies": {
     "@skein/protocol": "workspace:*",
     "@skein/plugin-text": "workspace:*",
-    "cordis": "4.0.0-rc.13"
+    "cordis": "4.0.0-rc.13",
+    "@skein/host": "workspace:*",
+    "@skein/plugin-protocols": "workspace:*",
+    "@skein/plugin-storage-fs": "workspace:*",
+    "@skein/plugin-commands": "workspace:*",
+    "@skein/plugin-screen": "workspace:*",
+    "@skein/plugin-note": "workspace:*",
+    "@skein/plugin-markdown-view": "workspace:*",
+    "@skein/plugin-pointer": "workspace:*",
+    "@skein/plugin-workbench": "workspace:*"
   }
 }

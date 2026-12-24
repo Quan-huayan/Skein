@@ -1,13 +1,11 @@
 import type { Context } from 'cordis'
-import type { NodeRecord, Screen, ScreenOverlay } from '@skein/protocol'
+import type { NodeRecord } from '@skein/protocol'
 import type { AiEvent, AiService, AiToolEvent } from './service.js'
 import { AiError } from './service.js'
 import { PanelNode, type PanelRuntime } from './panel.js'
 
 const STYLE_ID = 'skein-ai-style'
 const CSS = `
-.skein-ai-backdrop { align-items: stretch !important; justify-content: flex-end !important;
-  padding: 0 !important; background: rgba(0, 0, 0, .22) !important; backdrop-filter: blur(1px); }
 .skein-ai-panel { width: min(480px, 100vw); height: 100%; display: flex; flex-direction: column;
   color: var(--skein-text); background: var(--skein-bg); border-left: 1px solid var(--skein-border-strong);
   box-shadow: var(--skein-shadow-3); font: var(--skein-ui-size)/1.45 var(--skein-font-ui); }
@@ -68,7 +66,6 @@ const CSS = `
 .skein-ai-stop:hover { background: var(--skein-bg-hover); }
 .skein-ai-stop[hidden] { display: none; }
 
-.skein-ai-mcp-backdrop { align-items: flex-start !important; padding-top: 8vh !important; }
 .skein-ai-mcp-panel { width: min(620px, calc(100vw - 32px)); max-height: min(80vh, 720px); display: flex;
   flex-direction: column; overflow: hidden; color: var(--skein-text); background: var(--skein-bg-secondary);
   border: 1px solid var(--skein-border-strong); border-radius: var(--skein-radius-l);
@@ -122,7 +119,6 @@ const CSS = `
 .skein-ai-key-state { color: var(--skein-text-faint); font-size: 10.5px; }
 @media (max-width: 560px) {
   .skein-ai-panel { width: 100vw; }
-  .skein-ai-mcp-backdrop { padding: 16px 8px !important; }
   .skein-ai-mcp-panel { width: calc(100vw - 16px); max-height: calc(100dvh - 32px); }
   .skein-ai-mcp-head, .skein-ai-mcp-list, .skein-ai-mcp-form, .skein-ai-mcp-summary { padding-left: 12px; padding-right: 12px; }
 }
@@ -151,7 +147,6 @@ const formatToolArgs = (tool: AiToolEvent): string => {
 
 /** 对话面板：只负责呈现和把用户意图交给 AiService，不直接发 HTTP。 */
 export class AiPanel {
-  private overlay: ScreenOverlay | null = null
   private panel: HTMLElement | null = null
   private log: HTMLElement | null = null
   private notice: HTMLElement | null = null
@@ -167,52 +162,18 @@ export class AiPanel {
     private readonly ctx: Context,
     private readonly service: AiService,
     private readonly mcpPanel: McpPanel,
-    private readonly screen: Screen,
   ) {}
 
   close(): void {
-    const overlay = this.overlay
-    if (overlay) {
-      overlay.close()
-      return
-    }
     this.controller?.abort()
     this.controller = null
     this.panelNode.hide()
   }
 
   open(): void {
-    if (this.panelNode.usesSurface) {
-      this.panelNode.show()
-      this.input?.focus()
-      return
-    }
-    if (this.panel) {
-      this.input?.focus()
-      return
-    }
-    injectStyle()
-    const overlay = this.screen.overlay({
-      label: 'AI 助手',
-      className: 'skein-ai-backdrop',
-      closeOnBackdrop: true,
-      onClose: () => {
-        if (this.overlay !== overlay) return
-        this.controller?.abort()
-        this.controller = null
-        this.overlay = null
-        this.panel = null
-        this.log = null
-        this.notice = null
-        this.input = null
-        this.send = null
-        this.stop = null
-      },
-    })
-    this.overlay = overlay
-    const panel = this.createPanel()
-    overlay.element.append(panel)
-    queueMicrotask(() => this.input?.focus())
+    if (!this.panelNode.usesSurface) return
+    this.panelNode.show()
+    this.input?.focus()
   }
 
   private createPanel(): HTMLElement {
@@ -333,10 +294,8 @@ export class AiPanel {
     this.panelNode.setRuntime(runtime)
   }
 
-  /** 插件卸载：旧浮层关闭、在途请求取消；surface 节点与 open 状态交给舞台。 */
+  /** 插件卸载：在途请求取消；surface 节点与 open 状态交给舞台。 */
   teardown(): void {
-    const overlay = this.overlay
-    if (overlay) overlay.close()
     this.controller?.abort()
     this.controller = null
   }
@@ -473,49 +432,21 @@ export class AiPanel {
 
 /** MCP 服务器管理面板；设置页和 AI 面板共用。 */
 export class McpPanel {
-  private overlay: ScreenOverlay | null = null
   private panel: HTMLElement | null = null
   private list: HTMLElement | null = null
   private summary: HTMLElement | null = null
   private readonly panelNode = new PanelNode({ owner: 'ai', kind: 'ai-mcp-panel', id: 'ai-mcp-panel' })
 
-  constructor(
-    private readonly service: AiService,
-    private readonly screen: Screen,
-  ) {}
+  constructor(private readonly service: AiService) {}
 
   close(): void {
-    const overlay = this.overlay
-    if (overlay) {
-      overlay.close()
-      return
-    }
     this.panelNode.hide()
   }
 
   open(): void {
-    if (this.panelNode.usesSurface) {
-      this.panelNode.show()
-      void this.render()
-      return
-    }
-    if (this.panel) return
-    injectStyle()
-    const overlay = this.screen.overlay({
-      label: 'MCP 服务器',
-      className: 'skein-ai-mcp-backdrop',
-      closeOnBackdrop: true,
-      onClose: () => {
-        if (this.overlay !== overlay) return
-        this.overlay = null
-        this.panel = null
-        this.list = null
-        this.summary = null
-      },
-    })
-    this.overlay = overlay
-    const panel = this.createPanel()
-    overlay.element.append(panel)
+    if (!this.panelNode.usesSurface) return
+    this.panelNode.show()
+    void this.render()
   }
 
   private createPanel(): HTMLElement {
@@ -631,10 +562,8 @@ export class McpPanel {
     this.panelNode.setRuntime(runtime)
   }
 
-  /** 插件卸载：只有旧浮层需要关闭；surface 面板的 open 状态保留。 */
-  teardown(): void {
-    this.overlay?.close()
-  }
+  /** 插件卸载：surface 面板的 open 状态保留。 */
+  teardown(): void {}
 
   private async render(): Promise<void> {
     if (!this.list || !this.summary) return

@@ -5,7 +5,7 @@ import type { SkeinBundle } from '@skein/protocol'
 import protocols from '@skein/plugin-protocols'
 import storage from '@skein/plugin-storage-fs'
 import markdownView from '@skein/plugin-markdown-view'
-import screen from '../../plugin-screen-v2/src/index.js'
+import screen from '../../plugin-screen/src/index.js'
 import label from '../src/index.js'
 
 let app: BootedApp

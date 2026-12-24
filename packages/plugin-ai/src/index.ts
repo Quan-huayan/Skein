@@ -1,8 +1,7 @@
 import type { Context } from 'cordis'
 import type { NoteService } from '@skein/plugin-note'
 import { titleOfPath } from '@skein/plugin-note'
-import type { NodeRecord, Workspace } from '@skein/protocol'
-import type { NoteHost } from '@skein/plugin-text'
+import type { NodeRecord } from '@skein/protocol'
 import type { PanelNodes, PanelProtocols, PanelStage } from './panel.js'
 import {
   BASE_URL_KEY,
@@ -104,128 +103,6 @@ const mcpSurfaceRole = (panel: McpPanel) => ({
   },
 })
 
-/** 把笔记本内容暴露成 Tool Use；只依赖 NoteHost / Workspace，不碰别的插件实现。 */
-function registerNotebookTools(service: AiService, workspace: Workspace, notes: NoteHost): Array<() => void> {
-  const noteEntries = (): Array<{ id: string; nodeId: string; title: string; path: string; missing: boolean }> => {
-    const doc = workspace.doc()
-    const result: Array<{ id: string; nodeId: string; title: string; path: string; missing: boolean }> = []
-    for (const node of Object.values(doc.nodes)) {
-      if (node.type !== 'note') continue
-      const ref = node.ref
-      if (!ref || !('type' in ref) || ref.type !== 'note' || !('id' in ref)) continue
-      const view = notes.note(ref.id)
-      result.push({
-        id: ref.id,
-        nodeId: node.id,
-        title: view?.title ?? '',
-        path: view?.path ?? '',
-        missing: view?.missing ?? true,
-      })
-    }
-    return result
-  }
-
-  return [
-    service.registerTool({
-      name: 'notebook_list',
-      description: 'List notes currently on the canvas with their title, path and note id.',
-      parameters: {
-        type: 'object',
-        properties: {
-          limit: { type: 'integer', minimum: 1, maximum: 100, description: '最多返回多少篇' },
-        },
-        additionalProperties: false,
-      },
-      handler: (input) => {
-        const limit = Math.max(1, Math.min(100, Number(asRecord(input).limit) || 30))
-        return noteEntries().slice(0, limit)
-      },
-    }),
-    service.registerTool({
-      name: 'notebook_read',
-      description: 'Read one note (by note id) as Markdown. Use notebook_list / notebook_search to find ids.',
-      parameters: {
-        type: 'object',
-        properties: { id: { type: 'string', description: '笔记 UUID' } },
-        required: ['id'],
-        additionalProperties: false,
-      },
-      handler: async (input) => {
-        const id = asString(asRecord(input).id)
-        if (!id) return { error: '缺少 id' }
-        const source = await notes.readNote(id)
-        if (!source) return { error: `找不到笔记：${id}` }
-        return {
-          id,
-          title: notes.note(id)?.title ?? '',
-          source: source.source.slice(0, 40_000),
-          truncated: source.source.length > 40_000,
-        }
-      },
-    }),
-    service.registerTool({
-      name: 'notebook_create',
-      description: 'Create a new note on the canvas from a title and optional Markdown content.',
-      parameters: {
-        type: 'object',
-        properties: {
-          title: { type: 'string', description: '新笔记标题' },
-          content: { type: 'string', description: 'Markdown 正文（可选；不传只写标题）' },
-        },
-        required: ['title'],
-        additionalProperties: false,
-      },
-      handler: async (input) => {
-        const record = asRecord(input)
-        const title = asString(record.title)?.trim()
-        if (!title) return { error: '标题不能为空' }
-        const content = typeof record.content === 'string' ? record.content : `# ${title}\n\n`
-        const created = await notes.create({ title, source: content })
-        return { id: created.id, path: created.path }
-      },
-    }),
-    service.registerTool({
-      name: 'notebook_search',
-      description: 'Search note titles and bodies for a literal query. Returns snippets and note ids.',
-      parameters: {
-        type: 'object',
-        properties: {
-          query: { type: 'string', description: '要搜索的文字' },
-          limit: { type: 'integer', minimum: 1, maximum: 20 },
-        },
-        required: ['query'],
-        additionalProperties: false,
-      },
-      handler: async (input) => {
-        const query = asString(asRecord(input).query)?.trim().toLowerCase()
-        if (!query) return { error: 'query 不能为空' }
-        const limit = Math.max(1, Math.min(20, Number(asRecord(input).limit) || 8))
-        const results: Array<{ id: string; title: string; path: string; snippet: string }> = []
-        for (const entry of noteEntries()) {
-          if (entry.missing) continue
-          const view = notes.note(entry.id)
-          if (!view) continue
-          const titleMatch = view.title.toLowerCase().includes(query)
-          const source = await notes.readNote(entry.id)
-          if (!source) continue
-          const lower = source.source.toLowerCase()
-          const index = lower.indexOf(query)
-          if (!titleMatch && index < 0) continue
-          const start = index < 0 ? 0 : Math.max(0, index - 80)
-          results.push({
-            id: entry.id,
-            title: view.title,
-            path: view.path,
-            snippet: source.source.slice(start, start + 260).replace(/\s+/g, ' ').trim(),
-          })
-          if (results.length >= limit) break
-        }
-        return results
-      },
-    }),
-  ]
-}
-
 const notePathOf = (record: { owner: string; data: unknown }): string | null => {
   if (record.owner !== 'note' || record.data === null || typeof record.data !== 'object' || Array.isArray(record.data)) {
     return null
@@ -234,8 +111,8 @@ const notePathOf = (record: { owner: string; data: unknown }): string | null => 
   return typeof data.path === 'string' && data.path.trim() ? data.path.trim() : null
 }
 
-/** v2 笔记本工具：直接消费 note 节点与 v2 note 服务。 */
-function registerV2NotebookTools(
+/** 笔记本工具：直接消费 note 节点与 note 服务。 */
+function registerNotebookTools(
   service: AiService,
   notes: NoteService,
   workbench: { place(nodeId: string): unknown },
@@ -354,14 +231,14 @@ function registerV2NotebookTools(
 }
 
 export const name = 'ai'
-export const inject = ['settings', 'meta', 'commands', 'screen']
+export const inject = ['settings', 'meta', 'commands']
 
 export async function apply(ctx: Context): Promise<void> {
   const service = new AiServiceImpl(ctx, ctx.settings, ctx.meta)
   await service.init()
 
-  const mcpPanel = new McpPanel(service, ctx.screen)
-  const panel = new AiPanel(ctx, service, mcpPanel, ctx.screen)
+  const mcpPanel = new McpPanel(service)
+  const panel = new AiPanel(ctx, service, mcpPanel)
 
   ctx.inject(['nodes', 'protocols', 'stage'], (sub) => {
     const nodes = (sub as unknown as { nodes: PanelNodes }).nodes
@@ -463,21 +340,11 @@ export async function apply(ctx: Context): Promise<void> {
     }),
   )
 
-  // notes 是核心插件，但 AI 用可选注入，避免自定义 bundle 里没有 text 时整个 AI 起不来。
-  ctx.inject(['notes', 'workspace'], (sub) => {
-    sub.effect(() => {
-      const disposers = registerNotebookTools(service, sub.workspace, sub.notes)
-      return () => {
-        for (const dispose of disposers) dispose()
-      }
-    })
-  })
-
-  // v2：note 节点 + workbench；旧 bundle 没有这些服务时跳过。
+  // note 节点 + workbench：两者都存在时挂笔记本工具。
   ctx.inject(['noteNodes', 'workbench'], (sub) => {
     sub.effect(() => {
       const workbench = (sub as unknown as { workbench: { place(nodeId: string): unknown } }).workbench
-      const disposers = registerV2NotebookTools(service, sub.noteNodes, workbench)
+      const disposers = registerNotebookTools(service, sub.noteNodes, workbench)
       return () => {
         for (const dispose of disposers) dispose()
       }

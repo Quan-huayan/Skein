@@ -2,9 +2,11 @@
   "name": "@skein/plugin-commands",
   "version": "0.0.0",
   "type": "module",
-  "description": "命令注册表：可序列化的 ref + handler，以及可选的 UI 贡献元数据。",
+  "description": "命令注册表：命令与顶栏贡献，不依赖工作台表面树。",
   "sideEffects": false,
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

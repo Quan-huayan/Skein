@@ -1,0 +1,36 @@
+{
+  "name": "@skein/plugin-toolbar",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "顶部工具栏节点：协议 role 渲染 topbar 命令贡献，节点持久化在 nodes.json。",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "peerDependencies": {
+    "@skein/plugin-protocols": "workspace:*",
+    "@skein/protocol": "workspace:*",
+    "cordis": "^4.0.0-rc.13"
+  },
+  "devDependencies": {
+    "@skein/host": "workspace:*",
+    "@skein/plugin-commands": "workspace:*",
+    "@skein/plugin-pointer": "workspace:*",
+    "@skein/plugin-protocols": "workspace:*",
+    "@skein/plugin-storage-fs": "workspace:*",
+    "@skein/protocol": "workspace:*",
+    "cordis": "4.0.0-rc.13"
+  }
+}

@@ -4,7 +4,9 @@
   "type": "module",
   "description": "Flowing UI 舞台节点：引用并挂载有状态表面，管理放置与层级。",
   "sideEffects": false,
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -14,7 +16,9 @@
       "default": "./dist/index.js"
     }
   },
-  "scripts": { "build": "tsc -b" },
+  "scripts": {
+    "build": "tsc -b"
+  },
   "peerDependencies": {
     "@skein/plugin-protocols": "workspace:*",
     "@skein/protocol": "workspace:*",
@@ -22,7 +26,7 @@
   },
   "devDependencies": {
     "@skein/host": "workspace:*",
-    "@skein/plugin-commands-v2": "workspace:*",
+    "@skein/plugin-commands": "workspace:*",
     "@skein/plugin-pointer": "workspace:*",
     "@skein/plugin-protocols": "workspace:*",
     "@skein/plugin-storage-fs": "workspace:*",

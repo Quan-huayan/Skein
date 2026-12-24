@@ -1,14 +1,24 @@
 import type { Context } from 'cordis'
-import type { RoleAdapter } from '@skein/protocol'
-import { EntryServiceImpl, entryViewOf, URL_PROVIDER_KIND } from './service.js'
-import { EntryPanel, injectEntryStyle } from './ui.js'
+import type { NodeProtocol } from '@skein/plugin-protocols'
+import { entryData, ENTRY_OWNER, ENTRY_PROTOCOL, EntryServiceImpl } from './service.js'
+import {
+  ENTRY_PANEL_PROTOCOL,
+  EntryPanel,
+  entryPanelSurfaceRole,
+  readPanelOpen,
+  type PanelRuntime,
+} from './panel.js'
+import { entryRoles, injectEntryStyle } from './ui.js'
+import { registerEntryCreate } from './create.js'
 
 export type {
   EntryAction,
+  EntryData,
   EntryDraft,
   EntryPatch,
   EntryProvider,
   EntryProviderInfo,
+  EntryRole,
   EntryService,
   EntryTone,
   EntryView,
@@ -16,207 +26,82 @@ export type {
 } from './service.js'
 export {
   ENTRY_CARD_SIZE,
-  ENTRY_NODE_TYPE,
-  ENTRY_STATE_KEY,
+  ENTRY_OWNER,
+  ENTRY_PROTOCOL,
   ENTRY_TONES,
   EntryError,
   EntryServiceImpl,
   URL_PROVIDER_KIND,
-  entryViewOf,
+  entryData,
   hostOfAction,
   normalizeTarget,
 } from './service.js'
-export { EntryPanel, injectEntryStyle } from './ui.js'
+export { ENTRY_PRESETS, presetDraft } from './presets.js'
+export {
+  ENTRY_PANEL_ID,
+  ENTRY_PANEL_KIND,
+  ENTRY_PANEL_PROTOCOL,
+  EntryPanel,
+  readPanelOpen,
+} from './panel.js'
+export { entryPresetGrid, entryRoles, injectEntryStyle } from './ui.js'
 
-const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error))
-
-const providerLabel = (action: { kind: string; [key: string]: unknown }): string =>
-  action.kind === URL_PROVIDER_KIND ? '网页 / Deep Link' : action.kind
+const entryProtocol = (roles: ReturnType<typeof entryRoles>): NodeProtocol => ({
+  id: ENTRY_PROTOCOL,
+  label: '入口',
+  roles,
+})
 
 export const name = 'entry'
-export const inject = ['ui', 'workspace', 'commands', 'screen', 'external']
+export const inject = ['nodes', 'protocols', 'external']
 
 export function apply(ctx: Context): void {
   injectEntryStyle()
-  const service = new EntryServiceImpl(ctx, ctx.workspace, ctx.ui)
-  const panel = new EntryPanel(service, ctx.screen)
-  ctx.effect(() => ctx.on('workspace/applied', () => panel.refresh()))
-  ctx.effect(() => () => panel.close())
+  const service = new EntryServiceImpl(ctx)
+  const panel = new EntryPanel(service)
+  ctx.effect(() =>
+    ctx.protocols.registerOwner({
+      id: ENTRY_OWNER,
+      resolve(node) {
+        if (node.owner !== ENTRY_OWNER) return null
+        if (readPanelOpen(node) !== null) return ENTRY_PANEL_PROTOCOL
+        return entryData(node) ? ENTRY_PROTOCOL : null
+      },
+    }),
+  )
+  ctx.effect(() => ctx.protocols.registerProtocol(ENTRY_OWNER, entryProtocol(entryRoles(service))))
 
-  const openEntry = async (args?: unknown): Promise<void> => {
-    const record = typeof args === 'object' && args !== null ? (args as Record<string, unknown>) : {}
-    if (typeof record.id !== 'string') throw new Error('entry.open 需要 { id }')
-    try {
-      await service.open(record.id)
-    } catch (error) {
-      // 点击节点时，命令的总入口只会把错误写日志；这里补一条用户看得见的反馈。
-      ctx.screen.toast(errorText(error))
-      throw error
-    }
-  }
-
-  const activate = (node: { id: string }): { plugin: string; name: string; args: { id: string } } => ({
-    plugin: 'entry',
-    name: 'open',
-    args: { id: node.id },
+  // 管理面板优先实现为 stage surface 节点；stage 是可选伴侣，缺席时面板走浮层。
+  ctx.inject(['nodes', 'protocols', 'stage'], (sub) => {
+    const { nodes, stage } = sub as unknown as PanelRuntime
+    panel.setSurfaceRuntime({ nodes, stage })
+    sub.effect(() =>
+      sub.protocols.registerProtocol(ENTRY_OWNER, {
+        id: ENTRY_PANEL_PROTOCOL,
+        label: '入口管理',
+        roles: { surface: entryPanelSurfaceRole(panel) },
+      }),
+    )
+    sub.effect(() => () => panel.setSurfaceRuntime(undefined))
   })
 
-  const reset = (element: HTMLElement): void => {
-    element.replaceChildren()
-    element.classList.remove(
-      'skein-entry-node',
-      'skein-entry-card',
-      'skein-entry-row',
-      'skein-entry-shortcut',
-      'skein-entry-missing',
-    )
-  }
+  // workbench 是可选伴侣：负责「放到画布」。
+  ctx.inject(['workbench'], (sub) => {
+    const workbench = sub as unknown as { workbench: { place(nodeId: string): unknown } }
+    panel.setPlacer((id) => workbench.workbench.place(id))
+    sub.effect(() => () => panel.setPlacer(null))
+  })
 
-  const missing = (element: HTMLElement, label: string): void => {
-    reset(element)
-    element.classList.add('skein-entry-missing')
-    element.textContent = label
-  }
-
-  const card: RoleAdapter = {
-    measure: () => ({ w: 268, h: 96 }),
-    render(node, renderCtx) {
-      const element = renderCtx.element
-      const view = entryViewOf(node.id, node)
-      if (!view) {
-        missing(element, '入口已失效')
-        return
-      }
-      reset(element)
-      element.classList.add('skein-entry-card', 'skein-entry-node')
-      element.dataset.tone = view.tone
-
-      const icon = document.createElement('span')
-      icon.className = 'skein-entry-icon'
-      icon.textContent = view.icon
-      icon.setAttribute('aria-hidden', 'true')
-      const copy = document.createElement('div')
-      copy.className = 'skein-entry-copy'
-      const title = document.createElement('div')
-      title.className = 'skein-entry-title'
-      title.textContent = view.title
-      const host = document.createElement('div')
-      host.className = 'skein-entry-host'
-      host.textContent = view.description || view.host || providerLabel(view.action)
-      copy.append(title, host)
-      const arrow = document.createElement('span')
-      arrow.className = 'skein-entry-arrow'
-      arrow.textContent = '↗'
-      arrow.setAttribute('aria-hidden', 'true')
-      element.append(icon, copy, arrow)
-    },
-    activate(node) {
-      return entryViewOf(node.id, node) ? activate(node) : undefined
-    },
-    a11y(node) {
-      const view = entryViewOf(node.id, node)
-      return {
-        label: view ? `入口：${view.title}${view.host ? `（${view.host}）` : ''}` : '失效的入口',
-        role: 'button',
-      }
-    },
-  }
-
-  const shortcut: RoleAdapter = {
-    measure: () => ({ w: 168, h: 36 }),
-    render(node, renderCtx) {
-      const element = renderCtx.element
-      const view = entryViewOf(node.id, node)
-      if (!view) {
-        missing(element, '入口已失效')
-        return
-      }
-      reset(element)
-      element.classList.add('skein-entry-node')
-      element.dataset.tone = view.tone
-      const button = document.createElement('div')
-      button.className = 'skein-entry-shortcut'
-      const icon = document.createElement('span')
-      icon.className = 'skein-entry-shortcut-icon'
-      icon.textContent = view.icon
-      icon.setAttribute('aria-hidden', 'true')
-      const title = document.createElement('span')
-      title.className = 'skein-entry-shortcut-title'
-      title.textContent = view.title
-      const arrow = document.createElement('span')
-      arrow.className = 'skein-entry-shortcut-arrow'
-      arrow.textContent = '↗'
-      arrow.setAttribute('aria-hidden', 'true')
-      button.append(icon, title, arrow)
-      element.append(button)
-    },
-    activate(node) {
-      return entryViewOf(node.id, node) ? activate(node) : undefined
-    },
-    a11y(node) {
-      const view = entryViewOf(node.id, node)
-      return { label: view ? `入口快捷方式：${view.title}` : '失效的入口快捷方式', role: 'button' }
-    },
-  }
-
-  const row: RoleAdapter = {
-    measure: (_node, constraints) => ({ w: Math.max(120, constraints.availW ?? 260), h: 58 }),
-    render(node, renderCtx) {
-      const element = renderCtx.element
-      const view = entryViewOf(node.id, node)
-      if (!view) {
-        missing(element, '入口已失效')
-        return
-      }
-      reset(element)
-      element.classList.add('skein-entry-row', 'skein-entry-node')
-      element.dataset.tone = view.tone
-      const icon = document.createElement('span')
-      icon.className = 'skein-entry-row-icon'
-      icon.textContent = view.icon
-      icon.setAttribute('aria-hidden', 'true')
-      const copy = document.createElement('div')
-      copy.className = 'skein-entry-row-copy'
-      const title = document.createElement('div')
-      title.className = 'skein-entry-row-title'
-      title.textContent = view.title
-      const host = document.createElement('div')
-      host.className = 'skein-entry-row-host'
-      host.textContent = view.description || view.host || providerLabel(view.action)
-      copy.append(title, host)
-      const kind = document.createElement('span')
-      kind.className = 'skein-entry-row-kind'
-      kind.textContent = '入口 ↗'
-      element.append(icon, copy, kind)
-    },
-    activate(node) {
-      return entryViewOf(node.id, node) ? activate(node) : undefined
-    },
-    a11y(node) {
-      const view = entryViewOf(node.id, node)
-      return { label: view ? `入口：${view.title}` : '失效的入口', role: 'button' }
-    },
-  }
-
-  ctx.effect(() => ctx.ui.registerItemType('entry', { supports: ['card', 'row', 'shortcut'] }))
-  ctx.effect(() => ctx.ui.registerRole('entry', 'card', card))
-  ctx.effect(() => ctx.ui.registerRole('entry', 'row', row))
-  ctx.effect(() => ctx.ui.registerRole('entry', 'shortcut', shortcut))
-
+  // 工作区里入口节点新增 / 修改 / 删除时，面板若开着就刷新列表。
   ctx.effect(() =>
-    ctx.commands.register(
-      { plugin: 'entry', name: 'panel' },
-      () => panel.open(),
-      {
-        label: '入口',
-        icon: '↗',
-        placement: 'topbar',
-        order: 35,
-        description: '外部软件入口（URL、Deep Link 与插件注册的入口）',
-      },
-    ),
+    ctx.on('nodes/changed', (event) => {
+      if (event.owner !== ENTRY_OWNER) return
+      panel.refresh()
+    }),
   )
-  ctx.effect(() => ctx.commands.register({ plugin: 'entry', name: 'open' }, openEntry))
+  ctx.effect(() => () => panel.teardown())
+
+  registerEntryCreate(ctx, service, panel)
 }
 
 export default { name, inject, apply }

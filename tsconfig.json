@@ -2,145 +2,109 @@
   "files": [],
   "references": [
     {
-      "path": "./packages/protocol"
-    },
-    {
-      "path": "./packages/host"
-    },
-    {
-      "path": "./packages/plugin-storage-fs"
+      "path": "./packages/bundle"
     },
     {
       "path": "./packages/core-capability-contract"
     },
     {
-      "path": "./packages/plugin-meta-sqlite"
-    },
-    {
-      "path": "./packages/plugin-ui"
-    },
-    {
-      "path": "./packages/plugin-commands"
-    },
-    {
-      "path": "./packages/plugin-workspace"
-    },
-    {
-      "path": "./packages/plugin-search"
-    },
-    {
-      "path": "./packages/bundle-default"
-    },
-    {
-      "path": "./packages/plugin-text"
-    },
-    {
-      "path": "./packages/plugin-editor"
-    },
-    {
-      "path": "./packages/plugin-settings"
-    },
-    {
-      "path": "./packages/plugin-appearance"
-    },
-    {
-      "path": "./packages/plugin-i18n"
-    },
-    {
-      "path": "./packages/plugin-organize"
+      "path": "./packages/host"
     },
     {
       "path": "./packages/plugin-ai"
     },
     {
-      "path": "./packages/plugin-status"
-    },
-    {
-      "path": "./packages/plugin-todos"
-    },
-    {
-      "path": "./packages/plugin-schedule"
-    },
-    {
-      "path": "./packages/plugin-pdf"
-    },
-    {
-      "path": "./packages/plugin-export-pdf"
-    },
-    {
-      "path": "./packages/plugin-macro"
-    },
-    {
-      "path": "./packages/plugin-entry"
-    },
-    {
-      "path": "./packages/plugin-protocols"
-    },
-    {
-      "path": "./packages/plugin-pointer"
-    },
-    {
-      "path": "./packages/plugin-label"
-    },
-    {
-      "path": "./packages/plugin-workbench"
-    },
-    {
-      "path": "./packages/bundle-v2"
-    },
-    {
-      "path": "./packages/plugin-entry-v2"
-    },
-    {
-      "path": "./packages/plugin-markdown-view"
-    },
-    {
-      "path": "./packages/plugin-note"
-    },
-    {
-      "path": "./packages/plugin-search-v2"
-    },
-    {
-      "path": "./packages/plugin-commands-v2"
-    },
-    {
-      "path": "./packages/plugin-command-palette-v2"
-    },
-    {
-      "path": "./packages/plugin-help-v2"
-    },
-    {
-      "path": "./packages/plugin-screen-v2"
-    },
-    {
-      "path": "./packages/plugin-editor-v2"
-    },
-    {
-      "path": "./packages/plugin-pdf-v2"
-    },
-    {
-      "path": "./packages/plugin-macro-v2"
-    },
-    {
-      "path": "./packages/plugin-relation"
+      "path": "./packages/plugin-appearance"
     },
     {
       "path": "./packages/plugin-block"
     },
     {
-      "path": "./packages/plugin-organize-v2"
+      "path": "./packages/plugin-command-palette"
     },
     {
-      "path": "./packages/plugin-status-v2"
+      "path": "./packages/plugin-commands"
     },
     {
-      "path": "./packages/plugin-export-pdf-v2"
+      "path": "./packages/plugin-editor"
     },
     {
-      "path": "./packages/plugin-toolbar-v2"
+      "path": "./packages/plugin-entry"
+    },
+    {
+      "path": "./packages/plugin-export-pdf"
+    },
+    {
+      "path": "./packages/plugin-help"
+    },
+    {
+      "path": "./packages/plugin-i18n"
+    },
+    {
+      "path": "./packages/plugin-label"
+    },
+    {
+      "path": "./packages/plugin-macro"
+    },
+    {
+      "path": "./packages/plugin-markdown-view"
+    },
+    {
+      "path": "./packages/plugin-meta-sqlite"
+    },
+    {
+      "path": "./packages/plugin-note"
+    },
+    {
+      "path": "./packages/plugin-organize"
+    },
+    {
+      "path": "./packages/plugin-pdf"
+    },
+    {
+      "path": "./packages/plugin-pointer"
+    },
+    {
+      "path": "./packages/plugin-protocols"
+    },
+    {
+      "path": "./packages/plugin-relation"
+    },
+    {
+      "path": "./packages/plugin-schedule"
+    },
+    {
+      "path": "./packages/plugin-screen"
+    },
+    {
+      "path": "./packages/plugin-search"
+    },
+    {
+      "path": "./packages/plugin-settings"
     },
     {
       "path": "./packages/plugin-stage"
+    },
+    {
+      "path": "./packages/plugin-status"
+    },
+    {
+      "path": "./packages/plugin-storage-fs"
+    },
+    {
+      "path": "./packages/plugin-text"
+    },
+    {
+      "path": "./packages/plugin-todos"
+    },
+    {
+      "path": "./packages/plugin-toolbar"
+    },
+    {
+      "path": "./packages/plugin-workbench"
+    },
+    {
+      "path": "./packages/protocol"
     }
   ]
 }

@@ -2,7 +2,7 @@
   "name": "@skein/plugin-relation",
   "version": "0.0.0",
   "type": "module",
-  "description": "v2 连接短语节点：引用两端节点，协议声明连接供 workbench 绘线。",
+  "description": "连接短语节点：引用两端节点，协议声明连接供 workbench 绘线。",
   "sideEffects": false,
   "files": [
     "dist"
@@ -28,7 +28,7 @@
     "@skein/host": "workspace:*",
     "@skein/plugin-protocols": "workspace:*",
     "@skein/plugin-storage-fs": "workspace:*",
-    "@skein/plugin-screen-v2": "workspace:*",
+    "@skein/plugin-screen": "workspace:*",
     "@skein/plugin-label": "workspace:*",
     "@skein/plugin-pointer": "workspace:*",
     "@skein/plugin-workbench": "workspace:*",

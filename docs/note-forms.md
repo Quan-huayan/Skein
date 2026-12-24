@@ -1,6 +1,6 @@
 # 笔记节点的多形态（2026-12-11）
 
-> 同一张笔记在画布上可以有七种呈现。形态不是类型，也不是新节点：仍然是 `(note, card)` 角色，形态存在 `node.state.card.form`，正文和身份一行不动。
+> 同一张笔记在画布上可以有七种呈现。形态不是类型，也不是新节点：仍然是 `(note, card)` 角色，形态存在节点 `data.form`，正文和身份一行不动。
 
 ## 四种形态
 
@@ -27,28 +27,26 @@
 
 ## 数据与命令
 
-```ts
-// workspace.json 里的形态
+```json
 {
-  "type": "note",
-  "ref": { "type": "note", "id": "<note-uuid>" },
-  "placement": { "x": 80, "y": 80, "w": 380, "h": 320 },
-  "state": { "card": { "form": "preview" } }
+  "id": "note-…",
+  "owner": "note",
+  "data": { "kind": "markdown", "path": "notes/example.md", "form": "preview" }
 }
 ```
 
-- 形态写入 `node.state.card.form`，不写 md，也不改 `type` / `ref`。
-- 切换形态时同时把 `placement.w/h` 调到该形态的默认尺寸，保留 `x/y`；用户拖到哪，形态就在哪展开。
-- 命令：`text.form`，参数 `{ id, form }`；`id` 可以是卡片节点 id，也可以是笔记 UUID（只取第一个匹配的笔记节点）。
-- 形态顺序 / 尺寸 / 标签 / 图标从 `@skein/plugin-text` 导出：`NOTE_FORM_ORDER`、`NOTE_FORM_SIZES`、`NOTE_FORM_LABELS`、`NOTE_FORM_GLYPHS`；概念节点的动态尺寸用 `conceptNodeSize(title)`。
-- 形态是 Data：进 `workspace.json`，重启后仍是该形态；同一份 md 在另一张卡片上可以是另一种形态。
+- 形态写入节点 `data.form`，不写 md，也不改节点 owner / path。
+- 切换形态时同时把 `CanvasItem` 的尺寸调到该形态的默认尺寸，保留 `x/y`；用户拖到哪，形态就在哪展开。
+- 命令：`text.form`，参数 `{ id, form }`；`id` 是 note 节点 id。
+- 形态顺序 / 标签从 `@skein/plugin-note` 导出：`NOTE_FORM_ORDER`、`NOTE_FORM_LABELS`；概念节点的动态尺寸在 note 协议内部计算。
+- 形态是 Data：进 `.skein/nodes.json`，重启后仍是该形态；同一份 md 在另一个 note 节点上可以是另一种形态。
 
 ## 实现
 
-- `packages/plugin-text/src/service.ts`：`NoteForm`、`NOTE_FORM_SIZES`、`noteFormOf`；`(note, card)` 的 `measure` 按形态取尺寸，`renderCard` 按形态渲染。`createNote` / 首次铺卡读取 `note.defaultForm`；节点 / 紧凑形态在 `@media (hover: hover)` 下隐藏角标按钮。
+- `packages/plugin-note/src/index.ts`：`NoteForm`、`NOTE_FORM_ORDER`、`NOTE_FORM_LABELS`；card role 的 `measure` 按形态取尺寸，render 按形态渲染。`create` / 外部新增读取 `note.defaultForm`；节点 / 紧凑形态在 `@media (hover: hover)` 下隐藏角标按钮。
 - 形态按钮直接调 `ctx.commands.run({ plugin: 'text', name: 'form' })`，不新开组件。
 - `plainPreview` 只做纯文本降级；`firstImageSource` 只找第一张图。
-- 新增 4 个测试：切五种形态并同步 placement、右上角按钮循环、未知形态拒绝 / UUID 定位、概念节点短圆长胶囊。
+- 测试覆盖七种形态、按钮循环、未知形态拒绝与概念节点短圆长胶囊。
 
 ## 边界
 
@@ -58,7 +56,7 @@
 
 ## 连接短语的形态（2026-12-15）
 
-连接短语节点（`type: link`）也有自己的形态，存在 `node.state.link.form`，与笔记的 `state.card.form` 分开：
+连接短语节点（owner `relation`）也有自己的形态，存在 `data.form`，与笔记的 `data.form` 分开：
 
 | 形态 | 默认尺寸 | 外观 |
 |---|---|---|
@@ -66,7 +64,7 @@
 | `tag` | 自适应宽度 × 28 | 更紧凑的标签，角标更小 |
 | `card` | 220 × 104 | 关系卡，带「关系」小标题和更大的文字 |
 
-- 节点上的 `◈` 在 pill → tag → card → pill 间循环，写 `node.state.link.form`，并同步 placement 尺寸；不写 md，也不改边的语义。
+- 节点上的 `◈` 在 pill → tag → card → pill 间循环，写节点 `data.form`，并同步画布 item 尺寸；不写 md，也不改边的语义。
 - 关系节点插入后直接进入内联编辑：输入框取代内容并选中默认的「关系」；Enter / 失焦提交，Esc 取消。之后双击节点仍可改标签（`double-click` 不再被当作拖拽或点击）。
-- 表单校验：空标签不会写回；`workspace.link.label` 与 `workspace.link.form` 命令是给自动化 / 宏使用的同一入口。
-- 形态是 Data；没有连接短语的节点仍由 `role` 决定布局（list 里是 row，dock 里是 shortcut），不会因形态切换丢失连接。
+- 表单校验：空标签不会写回；连接短语的改名 / 形态切换由 relation 协议与节点数据驱动。
+- 形态是 Data；没有连接短语的节点仍由 `role` 决定布局（list 里是 row，工具栏 / 停靠栏里是 shortcut），不会因形态切换丢失连接。

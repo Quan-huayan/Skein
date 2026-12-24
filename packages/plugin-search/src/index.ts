@@ -1,10 +1,47 @@
+import type { NodeRecord, ScreenOverlay } from '@skein/protocol'
+import type { Index } from '@skein/core-capability-contract'
 import type { Context } from 'cordis'
-import type { Commands, Screen, ScreenOverlay } from '@skein/protocol'
-import type { Index, IndexHit } from '@skein/core-capability-contract'
+import { Service } from 'cordis'
+import type {} from '@skein/plugin-note'
+import type {} from '@skein/plugin-markdown-view'
 
-const STYLE_ID = 'skein-search-style'
-const SEARCH_LIMIT = 20
-const DEBOUNCE_MS = 70
+export interface NoteSearchResult {
+  node: NodeRecord
+  title: string
+  path: string
+  excerpt: string
+  score: number
+}
+
+export interface NoteSearchService {
+  query(text: string, limit?: number): Promise<NoteSearchResult[]>
+  open(): void
+  close(): void
+}
+
+const titleOf = (path: string): string => {
+  const file = path.slice(path.lastIndexOf('/') + 1)
+  return file.replace(/\.md$/i, '').replace(/[_-]+/g, ' ').trim() || file || '未命名笔记'
+}
+
+const pathOf = (record: NodeRecord): string | null => {
+  if (record.data === null || typeof record.data !== 'object' || Array.isArray(record.data)) return null
+  const data = record.data as Record<string, unknown>
+  return typeof data.path === 'string' && data.path.trim() ? data.path.trim() : null
+}
+
+const plain = (markdown: string): string => markdown.replace(/[#>*_`~[\]()!-]/g, ' ').replace(/\s+/g, ' ').trim()
+
+const excerptOf = (content: string, query: string): string => {
+  const text = plain(content)
+  if (!text) return ''
+  if (!query) return text.slice(0, 160) + (text.length > 160 ? '…' : '')
+  const index = text.toLowerCase().indexOf(query.toLowerCase())
+  if (index < 0) return text.slice(0, 160) + (text.length > 160 ? '…' : '')
+  const start = Math.max(0, index - 56)
+  const end = Math.min(text.length, index + query.length + 120)
+  return `${start > 0 ? '…' : ''}${text.slice(start, end)}${end < text.length ? '…' : ''}`
+}
 
 const SEARCH_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>'
@@ -30,6 +67,7 @@ function appendHighlighted(parent: HTMLElement, text: string, needle: string): v
   if (cursor < text.length) parent.append(text.slice(cursor))
 }
 
+const STYLE_ID = 'skein-search-style'
 const CSS = `
 .skein-search-backdrop { position: fixed; inset: 0; z-index: 1400; display: flex; align-items: flex-start;
   justify-content: center; padding: clamp(56px, 12vh, 120px) 16px 16px;
@@ -113,11 +151,10 @@ const CSS = `
 @media (prefers-reduced-motion: reduce) {
   .skein-search { animation: none; }
 }
-`;
+`
 
 let styleInjected = false
-
-function injectStyle(): void {
+const injectSearchStyle = (): void => {
   if (styleInjected || typeof document === 'undefined') return
   styleInjected = true
   const style = document.createElement('style')
@@ -126,96 +163,71 @@ function injectStyle(): void {
   document.head.appendChild(style)
 }
 
-interface SearchResult {
-  hit: IndexHit
-  title: string
-  path: string
-  snippet: string
-  score: number
-}
-
-const plainSnippet = (body: string): string =>
-  body
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/^#{1,6}\s+/gm, '')
-    .replace(/!\[\[([^\]]+)\]\]/g, '[$1]')
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '[$1]')
-    .replace(/\[\[([^\]]+)\]\]/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/^\s*[-+*]\s+/gm, '')
-    .replace(/^\s*>\s?/gm, '')
-    .replace(/[*_~`]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-
-const toResult = (hit: IndexHit, needle: string): SearchResult => {
-  const firstBreak = hit.text.indexOf('\n')
-  const fallback = (firstBreak >= 0 ? hit.text.slice(0, firstBreak) : hit.text).trim()
-  const title = hit.title?.trim() || fallback
-  const body = plainSnippet(firstBreak >= 0 ? hit.text.slice(firstBreak + 1) : '')
-  const path = typeof hit.meta?.path === 'string' ? hit.meta.path : ''
-  const lowerTitle = title.toLowerCase()
-  const lowerPath = path.toLowerCase()
-  let score = 4
-  if (!needle) score = 0
-  else if (lowerTitle.startsWith(needle)) score = 0
-  else if (lowerTitle.includes(needle)) score = 1
-  else if (lowerPath.includes(needle)) score = 2
-  else score = 3
-  return { hit, title, path, snippet: body.slice(0, 120), score }
-}
-
-class SearchPalette {
+export class NoteSearchServiceImpl extends Service implements NoteSearchService {
   private overlay: ScreenOverlay | null = null
-  private backdrop: HTMLElement | null = null
-  private panel: HTMLElement | null = null
   private input: HTMLInputElement | null = null
-  private list: HTMLElement | null = null
-  private status: HTMLElement | null = null
+  private resultsElement: HTMLElement | null = null
+  private footerStatus: HTMLElement | null = null
   private clearButton: HTMLButtonElement | null = null
-  private results: SearchResult[] = []
+  private timer: number | null = null
+  private generation = 0
+  private results: NoteSearchResult[] = []
   private active = 0
-  private timer: ReturnType<typeof setTimeout> | null = null
-  private token = 0
   private error = ''
 
-  constructor(
-    private readonly index: Index,
-    private readonly commands: Commands,
-    private readonly screen: Screen,
-  ) {
-    window.addEventListener('keydown', this.onGlobalKey, true)
+  constructor(ctx: Context) {
+    super(ctx, 'noteSearch')
   }
 
-  private readonly onGlobalKey = (event: KeyboardEvent): void => {
-    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k') return
-    if (event.altKey || event.shiftKey) return
-    event.preventDefault()
-    this.open()
+  async query(text: string, limit = 30): Promise<NoteSearchResult[]> {
+    const q = text.trim().toLowerCase()
+    const notes = new Map(this.ctx.noteNodes.list().map((node) => [node.id, node]))
+    // 索引由 note 插件维护；只读 index，不再每次搜索全量读盘。
+    const hits = await this.ctx.index.query({ kind: 'note', limit: 100000 })
+    const capped = Math.max(1, Math.min(100, Math.floor(limit)))
+    const scored = hits.flatMap((hit) => {
+      const node = notes.get(hit.key)
+      if (!node) return []
+      const path = typeof hit.meta?.path === 'string' ? hit.meta.path : (pathOf(node) ?? '')
+      const title = hit.title?.trim() || titleOf(path)
+      const titleLower = title.toLowerCase()
+      const pathLower = path.toLowerCase()
+      const contentLower = hit.text.toLowerCase()
+      if (q && !titleLower.includes(q) && !pathLower.includes(q) && !contentLower.includes(q)) return []
+      const score =
+        (titleLower === q ? 16 : titleLower.includes(q) ? 8 : 0) +
+        (pathLower.includes(q) ? 4 : 0) +
+        (contentLower.includes(q) ? 2 : 0)
+      return [{
+        node,
+        title,
+        path,
+        excerpt: excerptOf(hit.text, text.trim()),
+        score,
+      }]
+    })
+    return scored
+      .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title))
+      .slice(0, capped)
   }
 
   open(): void {
-    if (this.panel) {
+    if (typeof document === 'undefined') return
+    injectSearchStyle()
+    if (this.overlay) {
       this.input?.focus()
       this.input?.select()
       return
     }
-    this.error = ''
-    const overlay = this.screen.overlay({
+    const overlay = this.ctx.screen.overlay({
       label: '搜索笔记',
       className: 'skein-search-backdrop',
       closeOnBackdrop: true,
       onClose: () => {
         if (this.overlay === overlay) this.overlay = null
-        this.backdrop = null
-        this.reset()
       },
     })
     this.overlay = overlay
-    this.backdrop = overlay.element
-    overlay.element.dataset.searchBackdrop = ''
-    overlay.element.dataset.overlay = 'search'
-
     const panel = document.createElement('section')
     panel.className = 'skein-search'
     panel.setAttribute('role', 'dialog')
@@ -223,7 +235,7 @@ class SearchPalette {
     panel.setAttribute('aria-label', '搜索笔记')
     panel.tabIndex = -1
 
-    const head = document.createElement('header')
+    const head = document.createElement('div')
     head.className = 'skein-search-head'
     const icon = document.createElement('span')
     icon.className = 'skein-search-icon'
@@ -262,8 +274,8 @@ class SearchPalette {
     list.setAttribute('role', 'listbox')
     list.setAttribute('aria-label', '搜索结果')
 
-    const foot = document.createElement('footer')
-    foot.className = 'skein-search-foot'
+    const footer = document.createElement('div')
+    footer.className = 'skein-search-foot'
     const status = document.createElement('span')
     status.className = 'skein-search-status'
     const hint = document.createElement('span')
@@ -278,23 +290,14 @@ class SearchPalette {
       element.textContent = text
       return element
     }
-    hint.append(
-      chip('↑'),
-      chip('↓'),
-      word('选择'),
-      chip('↵'),
-      word('打开'),
-      chip('esc'),
-      word('关闭'),
-    )
-    foot.append(status, hint)
+    hint.append(chip('↑'), chip('↓'), word('选择'), chip('↵'), word('打开'), chip('esc'), word('关闭'))
+    footer.append(status, hint)
 
-    panel.append(head, list, foot)
+    panel.append(head, list, footer)
     overlay.element.append(panel)
-    this.panel = panel
     this.input = input
-    this.list = list
-    this.status = status
+    this.resultsElement = list
+    this.footerStatus = status
     this.clearButton = clear
 
     input.addEventListener('input', () => {
@@ -307,60 +310,42 @@ class SearchPalette {
   }
 
   close(): void {
+    if (this.timer !== null) {
+      window.clearTimeout(this.timer)
+      this.timer = null
+    }
+    this.generation += 1
     const overlay = this.overlay
     this.overlay = null
     overlay?.close()
-    this.backdrop = null
-    this.reset()
-  }
-
-  private reset(): void {
-    this.token += 1
-    if (this.timer !== null) {
-      clearTimeout(this.timer)
-      this.timer = null
-    }
-    this.panel = null
     this.input = null
-    this.list = null
-    this.status = null
+    this.resultsElement = null
+    this.footerStatus = null
     this.clearButton = null
     this.results = []
     this.active = 0
     this.error = ''
   }
 
-  dispose(): void {
-    this.close()
-    window.removeEventListener('keydown', this.onGlobalKey, true)
-  }
-
   private schedule(raw: string): void {
-    if (this.timer !== null) clearTimeout(this.timer)
-    this.timer = setTimeout(() => {
+    if (this.timer !== null) window.clearTimeout(this.timer)
+    this.timer = window.setTimeout(() => {
       this.timer = null
       void this.search(raw)
-    }, DEBOUNCE_MS)
+    }, 70)
   }
 
   private async search(raw: string): Promise<void> {
-    const token = ++this.token
-    const query = raw.trim()
+    const generation = ++this.generation
     try {
-      const hits = await this.index.query(
-        query ? { text: query, kind: 'note', limit: 200 } : { kind: 'note', limit: 200 },
-      )
-      if (token !== this.token || !this.list) return
-      const needle = query.toLowerCase()
-      this.results = hits
-        .map((hit) => toResult(hit, needle))
-        .sort((a, b) => a.score - b.score || a.title.localeCompare(b.title, 'zh'))
-        .slice(0, SEARCH_LIMIT)
+      const results = await this.query(raw, 20)
+      if (generation !== this.generation || !this.resultsElement) return
+      this.results = results
       this.active = 0
       this.error = ''
       this.render()
     } catch (error) {
-      if (token !== this.token) return
+      if (generation !== this.generation) return
       this.error = error instanceof Error ? error.message : '搜索失败'
       this.results = []
       this.render()
@@ -368,33 +353,30 @@ class SearchPalette {
   }
 
   private render(): void {
-    const list = this.list
-    if (!list) return
+    const container = this.resultsElement
+    if (!container) return
     const needle = (this.input?.value ?? '').trim().toLowerCase()
-    list.replaceChildren()
+    container.replaceChildren()
     if (this.results.length === 0) {
       const empty = document.createElement('div')
       empty.className = 'skein-search-empty'
       empty.setAttribute('role', 'presentation')
       empty.textContent = this.error || (this.input?.value.trim() ? '没有匹配的笔记。' : '还没有索引到笔记。')
-      list.append(empty)
+      container.append(empty)
     } else {
       const section = document.createElement('div')
       section.className = 'skein-search-section'
       section.setAttribute('aria-hidden', 'true')
       section.textContent = this.input?.value.trim() ? '匹配结果' : '全部笔记'
-      list.append(section)
-      this.results.forEach((result, index) => list.append(this.option(result, index, needle)))
+      container.append(section)
+      this.results.forEach((result, index) => container.append(this.option(result, index, needle)))
     }
-    if (this.status) {
-      this.status.textContent =
-        this.error ||
-        (this.results.length > 0
-          ? `${this.results.length} 条结果`
-          : '')
-      this.status.dataset.error = this.error ? 'true' : 'false'
+    if (this.footerStatus) {
+      this.footerStatus.textContent =
+        this.error || (this.results.length > 0 ? `${this.results.length} 条结果` : '')
+      this.footerStatus.dataset.error = this.error ? 'true' : 'false'
     }
-    const active = list.querySelector<HTMLElement>('.skein-search-result.is-active')
+    const active = container.querySelector<HTMLElement>('.skein-search-result.is-active')
     if (active) {
       this.input?.setAttribute('aria-activedescendant', active.id)
       active.scrollIntoView?.({ block: 'nearest' })
@@ -403,7 +385,7 @@ class SearchPalette {
     }
   }
 
-  private option(result: SearchResult, index: number, needle: string): HTMLElement {
+  private option(result: NoteSearchResult, index: number, needle: string): HTMLElement {
     const button = document.createElement('button')
     button.type = 'button'
     button.id = `skein-search-option-${index}`
@@ -415,16 +397,14 @@ class SearchPalette {
     button.addEventListener('pointerenter', () => {
       if (this.active === index) return
       this.active = index
-      for (const candidate of this.list?.querySelectorAll<HTMLElement>('.skein-search-result') ?? []) {
+      for (const candidate of this.resultsElement?.querySelectorAll<HTMLElement>('.skein-search-result') ?? []) {
         const selected = candidate === button
         candidate.classList.toggle('is-active', selected)
         candidate.setAttribute('aria-selected', String(selected))
       }
       this.input?.setAttribute('aria-activedescendant', button.id)
     })
-    button.addEventListener('click', () => {
-      void this.choose(index)
-    })
+    button.addEventListener('click', () => this.activate(result))
 
     const icon = document.createElement('span')
     icon.className = 'skein-search-result-icon'
@@ -441,11 +421,10 @@ class SearchPalette {
     path.className = 'skein-search-path'
     appendHighlighted(path, result.path, needle)
     sub.append(path)
-    // 空查询只展示标题与路径，避免把每一行都塞满摘要；有查询时摘要用来定位命中。
-    if (needle && result.snippet) {
+    if (needle && result.excerpt) {
       const snippet = document.createElement('span')
       snippet.className = 'skein-search-snippet'
-      appendHighlighted(snippet, result.snippet, needle)
+      appendHighlighted(snippet, result.excerpt, needle)
       sub.append(snippet)
     }
     const enter = document.createElement('span')
@@ -466,7 +445,8 @@ class SearchPalette {
       this.move(-1)
     } else if (event.key === 'Enter') {
       event.preventDefault()
-      void this.choose(this.active)
+      const result = this.results[this.active]
+      if (result) this.activate(result)
     } else if (event.key === 'Escape') {
       event.preventDefault()
       this.close()
@@ -479,40 +459,42 @@ class SearchPalette {
     this.render()
   }
 
-  private async choose(index: number): Promise<void> {
-    const result = this.results[index]
-    if (!result) return
-    // 先收面板再打开：打开 editor 可能创建 desk / 起 CM，不应该让搜索层继续压着。
+  private activate(result: NoteSearchResult): void {
     this.close()
-    try {
-      await this.commands.run({ plugin: 'text', name: 'open', args: { id: result.hit.key } })
-    } catch (error) {
-      console.error('打开笔记失败', error)
-    }
+    void this.ctx.noteNodes.open(result.node.id)
   }
 }
 
 export const name = 'search'
-export const inject = ['index', 'commands', 'screen']
+export const inject = ['index', 'noteNodes', 'commands', 'screen']
 
 export function apply(ctx: Context): void {
-  injectStyle()
-  const palette = new SearchPalette(ctx.index, ctx.commands, ctx.screen)
+  const service = new NoteSearchServiceImpl(ctx)
+  ctx.effect(() => () => service.close())
   ctx.effect(() =>
     ctx.commands.register(
       { plugin: 'search', name: 'open' },
-      () => palette.open(),
-      {
-        label: '搜索',
-        icon: '⌕',
-        placement: 'topbar',
-        order: 15,
-        description: '搜索笔记（Ctrl/Cmd+K）',
-      },
+      () => service.open(),
+      { label: '搜索', icon: '⌕', placement: 'topbar', order: 30, description: '搜索与快速切换（Ctrl/⌘K）' },
     ),
   )
-  ctx.effect(() => ctx.commands.register({ plugin: 'search', name: 'close' }, () => palette.close()))
-  ctx.effect(() => () => palette.dispose())
+  if (typeof document !== 'undefined') {
+    ctx.effect(() => {
+      const onKey = (event: KeyboardEvent): void => {
+        if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k') return
+        event.preventDefault()
+        service.open()
+      }
+      document.addEventListener('keydown', onKey)
+      return () => document.removeEventListener('keydown', onKey)
+    })
+  }
 }
 
 export default { name, inject, apply }
+
+declare module 'cordis' {
+  interface Context {
+    noteSearch: NoteSearchService
+  }
+}

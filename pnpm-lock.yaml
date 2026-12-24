@@ -178,12 +178,9 @@ importers:
       '@biomejs/biome':
         specifier: 2.1.2
         version: 2.1.2
-      '@skein/bundle-default':
+      '@skein/bundle':
         specifier: workspace:*
-        version: link:packages/bundle-default
-      '@skein/bundle-v2':
-        specifier: workspace:*
-        version: link:packages/bundle-v2
+        version: link:packages/bundle
       '@skein/core-capability-contract':
         specifier: workspace:*
         version: link:packages/core-capability-contract
@@ -196,6 +193,12 @@ importers:
       '@skein/plugin-appearance':
         specifier: workspace:*
         version: link:packages/plugin-appearance
+      '@skein/plugin-block':
+        specifier: workspace:*
+        version: link:packages/plugin-block
+      '@skein/plugin-command-palette':
+        specifier: workspace:*
+        version: link:packages/plugin-command-palette
       '@skein/plugin-commands':
         specifier: workspace:*
         version: link:packages/plugin-commands
@@ -205,12 +208,12 @@ importers:
       '@skein/plugin-entry':
         specifier: workspace:*
         version: link:packages/plugin-entry
-      '@skein/plugin-entry-v2':
-        specifier: workspace:*
-        version: link:packages/plugin-entry-v2
       '@skein/plugin-export-pdf':
         specifier: workspace:*
         version: link:packages/plugin-export-pdf
+      '@skein/plugin-help':
+        specifier: workspace:*
+        version: link:packages/plugin-help
       '@skein/plugin-i18n':
         specifier: workspace:*
         version: link:packages/plugin-i18n
@@ -241,15 +244,18 @@ importers:
       '@skein/plugin-protocols':
         specifier: workspace:*
         version: link:packages/plugin-protocols
+      '@skein/plugin-relation':
+        specifier: workspace:*
+        version: link:packages/plugin-relation
       '@skein/plugin-schedule':
         specifier: workspace:*
         version: link:packages/plugin-schedule
+      '@skein/plugin-screen':
+        specifier: workspace:*
+        version: link:packages/plugin-screen
       '@skein/plugin-search':
         specifier: workspace:*
         version: link:packages/plugin-search
-      '@skein/plugin-search-v2':
-        specifier: workspace:*
-        version: link:packages/plugin-search-v2
       '@skein/plugin-settings':
         specifier: workspace:*
         version: link:packages/plugin-settings
@@ -268,15 +274,12 @@ importers:
       '@skein/plugin-todos':
         specifier: workspace:*
         version: link:packages/plugin-todos
-      '@skein/plugin-ui':
+      '@skein/plugin-toolbar':
         specifier: workspace:*
-        version: link:packages/plugin-ui
+        version: link:packages/plugin-toolbar
       '@skein/plugin-workbench':
         specifier: workspace:*
         version: link:packages/plugin-workbench
-      '@skein/plugin-workspace':
-        specifier: workspace:*
-        version: link:packages/plugin-workspace
       '@skein/protocol':
         specifier: workspace:*
         version: link:packages/protocol
@@ -301,12 +304,9 @@ importers:
 
   apps/dev:
     dependencies:
-      '@skein/bundle-default':
+      '@skein/bundle':
         specifier: workspace:*
-        version: link:../../packages/bundle-default
-      '@skein/bundle-v2':
-        specifier: workspace:*
-        version: link:../../packages/bundle-v2
+        version: link:../../packages/bundle
       '@skein/host':
         specifier: workspace:*
         version: link:../../packages/host
@@ -321,7 +321,7 @@ importers:
         specifier: 7.1.5
         version: 7.1.5(@types/node@24.10.0)
 
-  packages/bundle-default:
+  packages/bundle:
     dependencies:
       '@skein/plugin-ai':
         specifier: workspace:*
@@ -329,6 +329,12 @@ importers:
       '@skein/plugin-appearance':
         specifier: workspace:*
         version: link:../plugin-appearance
+      '@skein/plugin-block':
+        specifier: workspace:*
+        version: link:../plugin-block
+      '@skein/plugin-command-palette':
+        specifier: workspace:*
+        version: link:../plugin-command-palette
       '@skein/plugin-commands':
         specifier: workspace:*
         version: link:../plugin-commands
@@ -341,97 +347,18 @@ importers:
       '@skein/plugin-export-pdf':
         specifier: workspace:*
         version: link:../plugin-export-pdf
-      '@skein/plugin-i18n':
+      '@skein/plugin-help':
         specifier: workspace:*
-        version: link:../plugin-i18n
-      '@skein/plugin-macro':
-        specifier: workspace:*
-        version: link:../plugin-macro
-      '@skein/plugin-meta-sqlite':
-        specifier: workspace:*
-        version: link:../plugin-meta-sqlite
-      '@skein/plugin-organize':
-        specifier: workspace:*
-        version: link:../plugin-organize
-      '@skein/plugin-pdf':
-        specifier: workspace:*
-        version: link:../plugin-pdf
-      '@skein/plugin-protocols':
-        specifier: workspace:*
-        version: link:../plugin-protocols
-      '@skein/plugin-schedule':
-        specifier: workspace:*
-        version: link:../plugin-schedule
-      '@skein/plugin-search':
-        specifier: workspace:*
-        version: link:../plugin-search
-      '@skein/plugin-settings':
-        specifier: workspace:*
-        version: link:../plugin-settings
-      '@skein/plugin-status':
-        specifier: workspace:*
-        version: link:../plugin-status
-      '@skein/plugin-storage-fs':
-        specifier: workspace:*
-        version: link:../plugin-storage-fs
-      '@skein/plugin-text':
-        specifier: workspace:*
-        version: link:../plugin-text
-      '@skein/plugin-todos':
-        specifier: workspace:*
-        version: link:../plugin-todos
-      '@skein/plugin-ui':
-        specifier: workspace:*
-        version: link:../plugin-ui
-      '@skein/plugin-workspace':
-        specifier: workspace:*
-        version: link:../plugin-workspace
-    devDependencies:
-      '@skein/protocol':
-        specifier: workspace:*
-        version: link:../protocol
-      cordis:
-        specifier: 4.0.0-rc.13
-        version: 4.0.0-rc.13
-
-  packages/bundle-v2:
-    dependencies:
-      '@skein/plugin-ai':
-        specifier: workspace:*
-        version: link:../plugin-ai
-      '@skein/plugin-appearance':
-        specifier: workspace:*
-        version: link:../plugin-appearance
-      '@skein/plugin-block':
-        specifier: workspace:*
-        version: link:../plugin-block
-      '@skein/plugin-command-palette-v2':
-        specifier: workspace:*
-        version: link:../plugin-command-palette-v2
-      '@skein/plugin-commands-v2':
-        specifier: workspace:*
-        version: link:../plugin-commands-v2
-      '@skein/plugin-editor-v2':
-        specifier: workspace:*
-        version: link:../plugin-editor-v2
-      '@skein/plugin-entry-v2':
-        specifier: workspace:*
-        version: link:../plugin-entry-v2
-      '@skein/plugin-export-pdf-v2':
-        specifier: workspace:*
-        version: link:../plugin-export-pdf-v2
-      '@skein/plugin-help-v2':
-        specifier: workspace:*
-        version: link:../plugin-help-v2
+        version: link:../plugin-help
       '@skein/plugin-i18n':
         specifier: workspace:*
         version: link:../plugin-i18n
       '@skein/plugin-label':
         specifier: workspace:*
         version: link:../plugin-label
-      '@skein/plugin-macro-v2':
+      '@skein/plugin-macro':
         specifier: workspace:*
-        version: link:../plugin-macro-v2
+        version: link:../plugin-macro
       '@skein/plugin-markdown-view':
         specifier: workspace:*
         version: link:../plugin-markdown-view
@@ -441,12 +368,12 @@ importers:
       '@skein/plugin-note':
         specifier: workspace:*
         version: link:../plugin-note
-      '@skein/plugin-organize-v2':
+      '@skein/plugin-organize':
         specifier: workspace:*
-        version: link:../plugin-organize-v2
-      '@skein/plugin-pdf-v2':
+        version: link:../plugin-organize
+      '@skein/plugin-pdf':
         specifier: workspace:*
-        version: link:../plugin-pdf-v2
+        version: link:../plugin-pdf
       '@skein/plugin-pointer':
         specifier: workspace:*
         version: link:../plugin-pointer
@@ -459,30 +386,30 @@ importers:
       '@skein/plugin-schedule':
         specifier: workspace:*
         version: link:../plugin-schedule
-      '@skein/plugin-screen-v2':
+      '@skein/plugin-screen':
         specifier: workspace:*
-        version: link:../plugin-screen-v2
-      '@skein/plugin-search-v2':
+        version: link:../plugin-screen
+      '@skein/plugin-search':
         specifier: workspace:*
-        version: link:../plugin-search-v2
+        version: link:../plugin-search
       '@skein/plugin-settings':
         specifier: workspace:*
         version: link:../plugin-settings
       '@skein/plugin-stage':
         specifier: workspace:*
         version: link:../plugin-stage
-      '@skein/plugin-status-v2':
+      '@skein/plugin-status':
         specifier: workspace:*
-        version: link:../plugin-status-v2
+        version: link:../plugin-status
       '@skein/plugin-storage-fs':
         specifier: workspace:*
         version: link:../plugin-storage-fs
       '@skein/plugin-todos':
         specifier: workspace:*
         version: link:../plugin-todos
-      '@skein/plugin-toolbar-v2':
+      '@skein/plugin-toolbar':
         specifier: workspace:*
-        version: link:../plugin-toolbar-v2
+        version: link:../plugin-toolbar
       '@skein/plugin-workbench':
         specifier: workspace:*
         version: link:../plugin-workbench
@@ -567,14 +494,14 @@ importers:
         specifier: 4.0.0-rc.13
         version: 4.0.0-rc.13
 
-  packages/plugin-command-palette-v2:
+  packages/plugin-command-palette:
     devDependencies:
       '@skein/host':
         specifier: workspace:*
         version: link:../host
-      '@skein/plugin-commands-v2':
+      '@skein/plugin-commands':
         specifier: workspace:*
-        version: link:../plugin-commands-v2
+        version: link:../plugin-commands
       '@skein/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -583,15 +510,6 @@ importers:
         version: 4.0.0-rc.13
 
   packages/plugin-commands:
-    devDependencies:
-      '@skein/protocol':
-        specifier: workspace:*
-        version: link:../protocol
-      cordis:
-        specifier: 4.0.0-rc.13
-        version: 4.0.0-rc.13
-
-  packages/plugin-commands-v2:
     devDependencies:
       '@skein/protocol':
         specifier: workspace:*
@@ -624,52 +542,15 @@ importers:
         specifier: ^0.19.1
         version: 0.19.1
     devDependencies:
-      '@skein/plugin-text':
-        specifier: workspace:*
-        version: link:../plugin-text
-      '@skein/protocol':
-        specifier: workspace:*
-        version: link:../protocol
-      cordis:
-        specifier: 4.0.0-rc.13
-        version: 4.0.0-rc.13
-
-  packages/plugin-editor-v2:
-    dependencies:
-      '@codemirror/commands':
-        specifier: 6.11.1
-        version: 6.11.1
-      '@codemirror/lang-markdown':
-        specifier: 6.5.2
-        version: 6.5.2
-      '@codemirror/search':
-        specifier: ^6.7.3
-        version: 6.7.3
-      '@codemirror/state':
-        specifier: 6.7.6
-        version: 6.7.6
-      '@codemirror/view':
-        specifier: 6.43.15
-        version: 6.43.15
-      '@skein/plugin-editor':
-        specifier: workspace:*
-        version: link:../plugin-editor
-      codemirror:
-        specifier: 6.0.2
-        version: 6.0.2
-      katex:
-        specifier: ^0.19.1
-        version: 0.19.1
-    devDependencies:
       '@skein/host':
         specifier: workspace:*
         version: link:../host
       '@skein/plugin-block':
         specifier: workspace:*
         version: link:../plugin-block
-      '@skein/plugin-commands-v2':
+      '@skein/plugin-commands':
         specifier: workspace:*
-        version: link:../plugin-commands-v2
+        version: link:../plugin-commands
       '@skein/plugin-markdown-view':
         specifier: workspace:*
         version: link:../plugin-markdown-view
@@ -685,9 +566,9 @@ importers:
       '@skein/plugin-protocols':
         specifier: workspace:*
         version: link:../plugin-protocols
-      '@skein/plugin-screen-v2':
+      '@skein/plugin-screen':
         specifier: workspace:*
-        version: link:../plugin-screen-v2
+        version: link:../plugin-screen
       '@skein/plugin-settings':
         specifier: workspace:*
         version: link:../plugin-settings
@@ -709,15 +590,6 @@ importers:
 
   packages/plugin-entry:
     devDependencies:
-      '@skein/protocol':
-        specifier: workspace:*
-        version: link:../protocol
-      cordis:
-        specifier: 4.0.0-rc.13
-        version: 4.0.0-rc.13
-
-  packages/plugin-entry-v2:
-    devDependencies:
       '@skein/plugin-protocols':
         specifier: workspace:*
         version: link:../plugin-protocols
@@ -733,24 +605,12 @@ importers:
 
   packages/plugin-export-pdf:
     devDependencies:
-      '@skein/plugin-text':
-        specifier: workspace:*
-        version: link:../plugin-text
-      '@skein/protocol':
-        specifier: workspace:*
-        version: link:../protocol
-      cordis:
-        specifier: 4.0.0-rc.13
-        version: 4.0.0-rc.13
-
-  packages/plugin-export-pdf-v2:
-    devDependencies:
       '@skein/host':
         specifier: workspace:*
         version: link:../host
-      '@skein/plugin-commands-v2':
+      '@skein/plugin-commands':
         specifier: workspace:*
-        version: link:../plugin-commands-v2
+        version: link:../plugin-commands
       '@skein/plugin-markdown-view':
         specifier: workspace:*
         version: link:../plugin-markdown-view
@@ -763,9 +623,9 @@ importers:
       '@skein/plugin-protocols':
         specifier: workspace:*
         version: link:../plugin-protocols
-      '@skein/plugin-screen-v2':
+      '@skein/plugin-screen':
         specifier: workspace:*
-        version: link:../plugin-screen-v2
+        version: link:../plugin-screen
       '@skein/plugin-settings':
         specifier: workspace:*
         version: link:../plugin-settings
@@ -782,14 +642,14 @@ importers:
         specifier: 4.0.0-rc.13
         version: 4.0.0-rc.13
 
-  packages/plugin-help-v2:
+  packages/plugin-help:
     devDependencies:
       '@skein/host':
         specifier: workspace:*
         version: link:../host
-      '@skein/plugin-commands-v2':
+      '@skein/plugin-commands':
         specifier: workspace:*
-        version: link:../plugin-commands-v2
+        version: link:../plugin-commands
       '@skein/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -826,27 +686,12 @@ importers:
 
   packages/plugin-macro:
     devDependencies:
-      '@skein/plugin-text':
-        specifier: workspace:*
-        version: link:../plugin-text
-      '@skein/protocol':
-        specifier: workspace:*
-        version: link:../protocol
-      cordis:
-        specifier: 4.0.0-rc.13
-        version: 4.0.0-rc.13
-
-  packages/plugin-macro-v2:
-    devDependencies:
       '@skein/host':
         specifier: workspace:*
         version: link:../host
-      '@skein/plugin-commands-v2':
+      '@skein/plugin-commands':
         specifier: workspace:*
-        version: link:../plugin-commands-v2
-      '@skein/plugin-macro':
-        specifier: workspace:*
-        version: link:../plugin-macro
+        version: link:../plugin-commands
       '@skein/plugin-markdown-view':
         specifier: workspace:*
         version: link:../plugin-markdown-view
@@ -859,12 +704,15 @@ importers:
       '@skein/plugin-protocols':
         specifier: workspace:*
         version: link:../plugin-protocols
-      '@skein/plugin-screen-v2':
+      '@skein/plugin-screen':
         specifier: workspace:*
-        version: link:../plugin-screen-v2
+        version: link:../plugin-screen
       '@skein/plugin-storage-fs':
         specifier: workspace:*
         version: link:../plugin-storage-fs
+      '@skein/plugin-text':
+        specifier: workspace:*
+        version: link:../plugin-text
       '@skein/plugin-workbench':
         specifier: workspace:*
         version: link:../plugin-workbench
@@ -926,21 +774,12 @@ importers:
 
   packages/plugin-organize:
     devDependencies:
-      '@skein/protocol':
-        specifier: workspace:*
-        version: link:../protocol
-      cordis:
-        specifier: 4.0.0-rc.13
-        version: 4.0.0-rc.13
-
-  packages/plugin-organize-v2:
-    devDependencies:
       '@skein/host':
         specifier: workspace:*
         version: link:../host
-      '@skein/plugin-commands-v2':
+      '@skein/plugin-commands':
         specifier: workspace:*
-        version: link:../plugin-commands-v2
+        version: link:../plugin-commands
       '@skein/plugin-label':
         specifier: workspace:*
         version: link:../plugin-label
@@ -956,9 +795,9 @@ importers:
       '@skein/plugin-protocols':
         specifier: workspace:*
         version: link:../plugin-protocols
-      '@skein/plugin-screen-v2':
+      '@skein/plugin-screen':
         specifier: workspace:*
-        version: link:../plugin-screen-v2
+        version: link:../plugin-screen
       '@skein/plugin-storage-fs':
         specifier: workspace:*
         version: link:../plugin-storage-fs
@@ -974,48 +813,36 @@ importers:
 
   packages/plugin-pdf:
     devDependencies:
-      '@skein/plugin-status':
-        specifier: workspace:*
-        version: link:../plugin-status
-      '@skein/plugin-text':
-        specifier: workspace:*
-        version: link:../plugin-text
-      '@skein/protocol':
-        specifier: workspace:*
-        version: link:../protocol
-      cordis:
-        specifier: 4.0.0-rc.13
-        version: 4.0.0-rc.13
-
-  packages/plugin-pdf-v2:
-    devDependencies:
       '@skein/host':
         specifier: workspace:*
         version: link:../host
-      '@skein/plugin-commands-v2':
+      '@skein/plugin-commands':
         specifier: workspace:*
-        version: link:../plugin-commands-v2
+        version: link:../plugin-commands
       '@skein/plugin-markdown-view':
         specifier: workspace:*
         version: link:../plugin-markdown-view
       '@skein/plugin-note':
         specifier: workspace:*
         version: link:../plugin-note
-      '@skein/plugin-pdf':
-        specifier: workspace:*
-        version: link:../plugin-pdf
       '@skein/plugin-pointer':
         specifier: workspace:*
         version: link:../plugin-pointer
       '@skein/plugin-protocols':
         specifier: workspace:*
         version: link:../plugin-protocols
-      '@skein/plugin-screen-v2':
+      '@skein/plugin-screen':
         specifier: workspace:*
-        version: link:../plugin-screen-v2
+        version: link:../plugin-screen
+      '@skein/plugin-status':
+        specifier: workspace:*
+        version: link:../plugin-status
       '@skein/plugin-storage-fs':
         specifier: workspace:*
         version: link:../plugin-storage-fs
+      '@skein/plugin-text':
+        specifier: workspace:*
+        version: link:../plugin-text
       '@skein/plugin-workbench':
         specifier: workspace:*
         version: link:../plugin-workbench
@@ -1064,9 +891,9 @@ importers:
       '@skein/plugin-protocols':
         specifier: workspace:*
         version: link:../plugin-protocols
-      '@skein/plugin-screen-v2':
+      '@skein/plugin-screen':
         specifier: workspace:*
-        version: link:../plugin-screen-v2
+        version: link:../plugin-screen
       '@skein/plugin-storage-fs':
         specifier: workspace:*
         version: link:../plugin-storage-fs
@@ -1092,7 +919,7 @@ importers:
         specifier: 4.0.0-rc.13
         version: 4.0.0-rc.13
 
-  packages/plugin-screen-v2:
+  packages/plugin-screen:
     devDependencies:
       '@skein/protocol':
         specifier: workspace:*
@@ -1106,21 +933,15 @@ importers:
       '@skein/core-capability-contract':
         specifier: workspace:*
         version: link:../core-capability-contract
-      '@skein/protocol':
+      '@skein/plugin-commands':
         specifier: workspace:*
-        version: link:../protocol
-      cordis:
-        specifier: 4.0.0-rc.13
-        version: 4.0.0-rc.13
-
-  packages/plugin-search-v2:
-    devDependencies:
-      '@skein/plugin-commands-v2':
-        specifier: workspace:*
-        version: link:../plugin-commands-v2
+        version: link:../plugin-commands
       '@skein/plugin-markdown-view':
         specifier: workspace:*
         version: link:../plugin-markdown-view
+      '@skein/plugin-meta-sqlite':
+        specifier: workspace:*
+        version: link:../plugin-meta-sqlite
       '@skein/plugin-note':
         specifier: workspace:*
         version: link:../plugin-note
@@ -1151,9 +972,9 @@ importers:
       '@skein/host':
         specifier: workspace:*
         version: link:../host
-      '@skein/plugin-commands-v2':
+      '@skein/plugin-commands':
         specifier: workspace:*
-        version: link:../plugin-commands-v2
+        version: link:../plugin-commands
       '@skein/plugin-pointer':
         specifier: workspace:*
         version: link:../plugin-pointer
@@ -1175,39 +996,21 @@ importers:
 
   packages/plugin-status:
     devDependencies:
-      '@skein/protocol':
-        specifier: workspace:*
-        version: link:../protocol
-      cordis:
-        specifier: 4.0.0-rc.13
-        version: 4.0.0-rc.13
-
-  packages/plugin-status-v2:
-    devDependencies:
       '@skein/host':
         specifier: workspace:*
         version: link:../host
-      '@skein/plugin-commands-v2':
+      '@skein/plugin-commands':
         specifier: workspace:*
-        version: link:../plugin-commands-v2
+        version: link:../plugin-commands
       '@skein/plugin-protocols':
         specifier: workspace:*
         version: link:../plugin-protocols
-      '@skein/plugin-schedule':
+      '@skein/plugin-screen':
         specifier: workspace:*
-        version: link:../plugin-schedule
-      '@skein/plugin-screen-v2':
-        specifier: workspace:*
-        version: link:../plugin-screen-v2
-      '@skein/plugin-status':
-        specifier: workspace:*
-        version: link:../plugin-status
+        version: link:../plugin-screen
       '@skein/plugin-storage-fs':
         specifier: workspace:*
         version: link:../plugin-storage-fs
-      '@skein/plugin-todos':
-        specifier: workspace:*
-        version: link:../plugin-todos
       '@skein/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -1242,30 +1045,9 @@ importers:
         specifier: ^12.4.1
         version: 12.4.1
     devDependencies:
-      '@codemirror/commands':
-        specifier: 6.11.1
-        version: 6.11.1
-      '@codemirror/lang-markdown':
-        specifier: 6.5.2
-        version: 6.5.2
-      '@codemirror/search':
-        specifier: ^6.7.3
-        version: 6.7.3
-      '@codemirror/state':
-        specifier: 6.7.6
-        version: 6.7.6
-      '@codemirror/view':
-        specifier: 6.43.15
-        version: 6.43.15
-      '@skein/core-capability-contract':
-        specifier: workspace:*
-        version: link:../core-capability-contract
       '@skein/protocol':
         specifier: workspace:*
         version: link:../protocol
-      codemirror:
-        specifier: 6.0.2
-        version: 6.0.2
       cordis:
         specifier: 4.0.0-rc.13
         version: 4.0.0-rc.13
@@ -1282,14 +1064,14 @@ importers:
         specifier: 4.0.0-rc.13
         version: 4.0.0-rc.13
 
-  packages/plugin-toolbar-v2:
+  packages/plugin-toolbar:
     devDependencies:
       '@skein/host':
         specifier: workspace:*
         version: link:../host
-      '@skein/plugin-commands-v2':
+      '@skein/plugin-commands':
         specifier: workspace:*
-        version: link:../plugin-commands-v2
+        version: link:../plugin-commands
       '@skein/plugin-pointer':
         specifier: workspace:*
         version: link:../plugin-pointer
@@ -1306,20 +1088,11 @@ importers:
         specifier: 4.0.0-rc.13
         version: 4.0.0-rc.13
 
-  packages/plugin-ui:
-    devDependencies:
-      '@skein/protocol':
-        specifier: workspace:*
-        version: link:../protocol
-      cordis:
-        specifier: 4.0.0-rc.13
-        version: 4.0.0-rc.13
-
   packages/plugin-workbench:
     devDependencies:
-      '@skein/plugin-entry-v2':
+      '@skein/plugin-entry':
         specifier: workspace:*
-        version: link:../plugin-entry-v2
+        version: link:../plugin-entry
       '@skein/plugin-label':
         specifier: workspace:*
         version: link:../plugin-label
@@ -1338,15 +1111,6 @@ importers:
       '@skein/plugin-storage-fs':
         specifier: workspace:*
         version: link:../plugin-storage-fs
-      '@skein/protocol':
-        specifier: workspace:*
-        version: link:../protocol
-      cordis:
-        specifier: 4.0.0-rc.13
-        version: 4.0.0-rc.13
-
-  packages/plugin-workspace:
-    devDependencies:
       '@skein/protocol':
         specifier: workspace:*
         version: link:../protocol

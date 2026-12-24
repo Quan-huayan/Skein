@@ -13,7 +13,7 @@ AI 是独立插件：它不 import 其它插件实现，只消费 `settings` / `
 
 - 设置分区 id：`ai`。
 - Base URL / 模型走普通设置：`ai.baseUrl`（默认 `https://api.openai.com/v1`）和 `ai.model`（默认 `gpt-4o-mini`）。
-- API Key 走 `meta` 的 `ai.apiKey`，不写 `workspace.json`、不进 vault、设置界面不回显。`ctx.ai.setApiKey()` / `clearApiKey()` / `getApiKey()` 是管理入口；`config()` 只返回 `hasApiKey`。
+- API Key 走 `meta` 的 `ai.apiKey`，不写 `.skein/nodes.json`、不进 vault、设置界面不回显。`ctx.ai.setApiKey()` / `clearApiKey()` / `getApiKey()` 是管理入口；`config()` 只返回 `hasApiKey`。
 - 接口按 OpenAI 兼容的 `/chat/completions` 调用；本地 `localhost` / `127.0.0.1` / `::1` 的 Ollama 之类可以留空 Key。
 - 这是本地桌面应用的基本管理，不是系统钥匙串；密钥以明文存在 app-data 的 meta 中，能读 profile 目录的人能读到它。
 

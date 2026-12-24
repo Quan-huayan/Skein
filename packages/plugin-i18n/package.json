@@ -4,7 +4,9 @@
   "type": "module",
   "description": "国际化插件：语言设置、中文/英文词典、DOM 文案适配与 ctx.i18n 能力。",
   "sideEffects": false,
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

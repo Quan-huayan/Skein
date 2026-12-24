@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { Context } from 'cordis'
 import { boot, type BootedApp } from '@skein/host'
 import { memoryFs, memoryStore, type MemoryStoreHost } from '@skein/host/dev'
-import { bundle } from '@skein/bundle-default'
+import { bundle } from '@skein/bundle'
 
 let app: BootedApp | null = null
 

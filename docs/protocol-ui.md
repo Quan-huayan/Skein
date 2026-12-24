@@ -1,12 +1,12 @@
-# 协议驱动的 UI / workspace（v2，重写中）
+# 协议驱动的 UI / workspace
 
-> 2026-12-18 决定：旧节点数据、旧 Node/UI 模型和兼容层直接丢弃，不再保留旧 `workspace.json` 节点数据的读入。现有 UI / 插件按 [节点、插件与阐释协议](node-protocol.md) 重写。
+> UI / 插件按 [节点、插件与阐释协议](node-protocol.md) 组织；节点只存 `id / owner / data`。
 >
-> 当前进度（2026-12-19）：v2 已是默认入口，`stage-main` 节点与 `surface` role 落地，workbench / toolbar / editor desk 通过 surface 挂载，壳只挂 stage 与 screen；13 个可选扩展插件默认关闭。旧 UI 保留在 `?legacy`。逐项差距见 [UI 对齐进度](ui-parity.md) 与 [舞台与表面](stage.md)。
+> 当前状态：`stage-main` 节点与 `surface` role 已落地，workbench / toolbar / editor desk / statusbar / 面板通过 surface 挂载，壳只挂 stage 与 screen；13 个可选扩展插件默认关闭。逐项能力见 [UI 能力对照](ui-parity.md) 与 [舞台与表面](stage.md)。
 
 ## 0. 结论
 
-v2 UI 不再维护“按 node.type 查找 RoleAdapter”的树；它只做两件事：
+UI 不再维护“按 node.type 查找 RoleAdapter”的树；它只做两件事：
 
 1. 从节点数据里的引用知道要显示哪些节点；
 2. 用视图上下文里的 role，向节点 owner 插件要该节点的呈现与交互。
@@ -41,20 +41,20 @@ v2 UI 不再维护“按 node.type 查找 RoleAdapter”的树；它只做两件
 - **Role**：视图提出的上下文，例如 `card`、`row`、`shortcut`；不写进节点，也不由父节点派生。
 - **View**：数据的引用集合 + 布局/动作；它向 `ctx.protocols.interpret(node, role)` 要角色。
 - 协议没有声明该 role 时，视图不能硬套；显示未解释占位或该协议的 fallback（由协议定义）。
-- `NodeProtocolRole` 的 render context 不再依赖旧 `UI` 服务；v2 UI 自己提供元素/role/节点上下文。旧的 `RoleAdapter`、`RoleName` 容器 accept 表和屏幕树是 legacy，拆旧过程中删除。
+- `NodeProtocolRole` 的 render context 不依赖额外的 UI 服务；UI 自己提供元素 / role / 节点上下文。旧的 `RoleAdapter`、`RoleName` 容器 accept 表和屏幕树已删除。
 
 ## 3. 首个工作台（workbench）
 
 目标先只做能验证模型的最小工作台：
 
-- 一个 `workbench` 核心插件（v2）：
+- 一个 `workbench` 核心插件（）：
   - 维护/读取一个 canvas view node；
   - 在 DOM 里按 `items` 的 x/y 渲染卡片，支持拖动后回写 view 数据；
   - 点击卡片向对应节点协议要 `activate`；
   - 找不到协议或 role 时显示占位。
 - 节点渲染只经 `ctx.protocols.interpret`。
 - 节点持久化仍用 `ctx.nodes`（`.skein/nodes.json`），视图数据也在 node store 中作为普通节点。
-- v2 的 app shell 直接挂这个 workbench；旧 `plugin-ui` / `plugin-workspace` / 旧 role 树不参与。
+- 应用壳直接挂这个 workbench；旧的 `plugin-ui` / `plugin-workspace` / 旧 role 树不再存在。
 
 第一轮 vertical slice：
 
@@ -64,15 +64,15 @@ v2 UI 不再维护“按 node.type 查找 RoleAdapter”的树；它只做两件
 4. entry 协议（打开外部软件）；
 5. 再按协议迁回 editor（Live Preview / 分栏）等。
 
-## 4. 旧模型处置
+## 4. 与旧模型的边界
 
 - 不迁移、不读取旧 `workspace.json` 的 `type/label/ref/children/state/placement` 节点数据。
-- 旧 UI、旧 type→role 解析、旧 canvas/screen/dock/desk 角色、旧 Node 类型在重写完成后删除。
+- 旧 UI、旧 type→role 解析、旧 canvas/screen/dock/desk 角色、旧 Node 类型已删除，不再保留回退入口。
 - label 与 entry 原来是 `entry` 插件里的 type 节点；重写后改为节点 owner + 协议，节点本身不存 type / protocol。
 - 兼容性不是目标；alpha 数据直接重置。
 
 ## 5. 测试
 
-- v2 视图测试不依赖旧 UI：给 fake nodes + protocols，验证 role 调用、未支持 role 的占位、拖动只改 view 数据、节点数据和 owner 不变。
+- 视图测试不依赖旧 UI：给 fake nodes + protocols，验证 role 调用、未支持 role 的占位、拖动只改 view 数据、节点数据和 owner 不变。
 - 协议测试验证：节点不存 type/protocol；同一节点被 canvas 请求 `card`、被 list 请求 `row`；插件可提供多个协议并自己区分。
-- label / entry 测试用同一个 v2 workbench，不回到旧的 type/role 注册表。
+- label / entry 测试用同一个 workbench，不回到旧的 type/role 注册表。

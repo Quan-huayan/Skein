@@ -100,8 +100,7 @@ status?.register(/* ... */)
 
 热插拔后的两个补通知：
 
-- `plugins/changed`：供需要平台级后续初始化或清理的插件使用（例如 AI 刷新 MCP、
-  旧 UI 状态栏处理 hot-load 后的 stale 节点）。
+- `plugins/changed`：供需要平台级后续初始化或清理的插件使用（例如 AI 刷新 MCP）。
 - `protocols/changed`：owner / 协议注册变化，workbench 等解释器需要重绘已有节点。
   没有协议时节点显示未解释占位，而不是删节点。
 
@@ -111,7 +110,7 @@ status?.register(/* ... */)
 
 - 顶栏按钮来自命令贡献，commands/changed 后 toolbar 自动增删；
 - 打开中的浮层、面板、表单、全局键盘监听由插件的 effect 关闭 / 注销；
-- 收纳槽 pill / 拖入目标是 `organize-v2` 的 `WorkbenchSurface`；workbench 只提供
+- 收纳槽 pill / 拖入目标是 `organize` 的 `WorkbenchSurface`；workbench 只提供
   `registerSurface(surface)`，不知道收纳、整理或视图面板的存在（列表里的 hidden 分组仍是
   workbench 通用能力）；
 - workbench 只保留通用的画布 / 列表渲染与 `registerSurface` 扩展点，插件 surface
@@ -127,27 +126,26 @@ status?.register(/* ... */)
 
 因此关闭 label / entry / status 等功能插件后，既有节点不会丢，也不会被迁移成别的 owner。
 
-## 6. 当前 v2 profile
+## 6. 当前 profile
 
-`@skein/bundle-v2` 是 15 个 required + 13 个 optional：
+`@skein/bundle` 是 17 个 required + 13 个 optional：
 
 - **required**：storage、meta、protocols、commands、screen、settings、markdownView、note、
-  block、editor、relation、workbench、appearance、i18n、toolbar。
-- **optional**：command-palette、help、label、entry、search-v2、organize-v2、status、
-  export-pdf-v2、todos、schedule、ai、pdf-v2、macro-v2。
+  block、editor、relation、workbench、appearance、i18n、toolbar、pointer、stage。
+- **optional**：command-palette、help、label、entry、search、organize、status、
+  export-pdf、todos、schedule、ai、pdf、macro。
 
 标签与入口的创建命令已从 dev 入口移回各自插件，dev 壳不再引用 `ctx.labels` /
 `ctx.entryNodes`。命令只在 `commands` 与 `workbench` 同时可用时挂载。
 
 ## 7. 验收
 
-- `packages/host/test/boot.spec.ts`：缺依赖的插件让 boot 失败；`ctx.inject` 子 fiber 不阻塞父插件；
-  旧 UI 的 search / status 也能通过 `plugin.<id>` 热插拔。
-- `apps/dev/test/v2-pluggable.spec.ts`：八类插件 required=false；八个一起停用仍能启动；
+- `packages/host/test/boot.spec.ts`：缺依赖的插件让 boot 失败；`ctx.inject` 子 fiber 不阻塞父插件。
+- `apps/dev/test/pluggable.spec.ts`：八类插件 required=false；八个一起停用仍能启动；
   label / entry 节点保留为未解释；创建 UI 仍由插件自己注册并落节点；**13 个可选插件逐个
   关闭 / 打开都无需重启**；标签节点在热拔掉后立即退化为占位，热插回后恢复；organize
   卸载时收纳槽 surface 一起消失；插件打开的搜索 / 命令面板浮层会随卸载关闭。
 - workbench 测试断言：不在 bundle 里装 organize 时，`.skein-workbench-stow` 不存在；
   organize 卸载时它也被移除。
-- 浏览器验证：可选插件全部停用后，15 个核心仍在，todos / schedule 仍可用，
+- 浏览器验证：可选插件全部停用后，17 个核心仍在，todos / schedule 仍可用，
   status / labels / entryNodes / noteSearch 服务不存在，画布正常且控制台无错误。

@@ -602,7 +602,7 @@
           "w": 760,
           "h": 56
         },
-        "view": "canvas"
+        "active": true
       }
     },
     {

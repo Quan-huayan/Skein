@@ -3,7 +3,6 @@ import type { Context } from 'cordis'
 import { boot } from '@skein/host'
 import { memoryFs, memoryStore } from '@skein/host/dev'
 import type { SkeinBundle } from '@skein/protocol'
-import { bundle as defaultBundle } from '@skein/bundle-default'
 
 const memoryHost = () => ({ fs: memoryFs({}), store: memoryStore() })
 
@@ -19,29 +18,6 @@ describe('Cordis 启动验收', () => {
       entries: [{ plugin: blocked, required: true }],
     }
     await expect(boot({ host: memoryHost(), bundle })).rejects.toThrow('插件未激活：blocked-plugin')
-  })
-
-  it('可选的旧 UI 插件也能通过 plugin.<id> 热插拔', async () => {
-    const app = await boot({ host: memoryHost(), bundle: defaultBundle })
-    const waitFor = async (check: () => boolean): Promise<void> => {
-      const started = Date.now()
-      while (!check()) {
-        if (Date.now() - started > 3000) throw new Error('等待插件热切换超时')
-        await new Promise((resolve) => setTimeout(resolve, 5))
-      }
-    }
-    await waitFor(() => app.ctx.commands.list().some((ref) => ref.plugin === 'search' && ref.name === 'open'))
-    await app.ctx.settings.set('plugin.search', false)
-    await waitFor(() => !app.ctx.commands.list().some((ref) => ref.plugin === 'search' && ref.name === 'open'))
-    await app.ctx.settings.set('plugin.search', true)
-    await waitFor(() => app.ctx.commands.list().some((ref) => ref.plugin === 'search' && ref.name === 'open'))
-
-    await waitFor(() => app.ctx.get('status', false) !== undefined)
-    await app.ctx.settings.set('plugin.status', false)
-    await waitFor(() => app.ctx.get('status', false) === undefined)
-    await app.ctx.settings.set('plugin.status', true)
-    await waitFor(() => app.ctx.get('status', false) !== undefined)
-    await app.dispose()
   })
 
   it('可选伴侣用 ctx.inject 声明，不阻塞父插件启动', async () => {

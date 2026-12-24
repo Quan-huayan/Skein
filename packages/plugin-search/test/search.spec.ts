@@ -1,136 +1,123 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { boot, type BootedApp } from '@skein/host'
 import { memoryFs, memoryStore } from '@skein/host/dev'
-import { bundle } from '@skein/bundle-default'
+import type { SkeinBundle } from '@skein/protocol'
+import protocols from '@skein/plugin-protocols'
+import storage from '@skein/plugin-storage-fs'
+import meta from '@skein/plugin-meta-sqlite'
+import commands from '@skein/plugin-commands'
+import markdownView from '@skein/plugin-markdown-view'
+import note from '@skein/plugin-note'
+import screen from '../../plugin-screen/src/index.js'
+import search from '../src/index.js'
 
-let app: BootedApp | null = null
-let host: HTMLElement | null = null
+let app: BootedApp
 
-afterEach(async () => {
-  document.querySelector('.skein-search-backdrop')?.remove()
-  document.querySelector('.skein-editor-backdrop')?.remove()
-  host?.remove()
-  host = null
-  await app?.dispose()
-  app = null
-})
+const bundle: SkeinBundle = {
+  name: 'search-test',
+  entries: [
+    { plugin: storage, isolate: 'fs', required: true },
+    { plugin: meta, isolate: 'store', required: true },
+    { plugin: protocols, required: true },
+    { plugin: commands, required: true },
+    { plugin: markdownView, required: true },
+    { plugin: note, required: true },
+    { plugin: screen, required: true },
+    { plugin: search, required: true },
+  ],
+}
 
-async function bootApp(): Promise<BootedApp> {
+beforeAll(async () => {
   app = await boot({
     host: {
       fs: memoryFs({
-        'notes/alpha.md': '# Alpha\n\n包含苹果和香蕉。\n',
-        'notes/beta.md': '# Beta\n\n另一篇笔记。\n',
+        'notes/a.md': '# 导数\n\n导数是变化率。\n',
+        'notes/b.md': '# 积分\n\n积分是累积。\n',
       }),
       store: memoryStore(),
     },
     bundle,
   })
-  host = document.createElement('div')
-  Object.defineProperty(host, 'clientWidth', { configurable: true, value: 1280 })
-  Object.defineProperty(host, 'clientHeight', { configurable: true, value: 800 })
-  document.body.appendChild(host)
-  app.ctx.ui.mount(host)
-  return app
-}
+  await waitFor(async () => (await app.ctx.index.query({ kind: 'note', limit: 10 })).length === 2)
+})
 
-async function waitFor(check: () => boolean, timeoutMs = 1500): Promise<void> {
+afterAll(async () => {
+  await app.ctx.nodes.flush()
+  await app.dispose()
+})
+
+afterEach(() => {
+  app.ctx.noteSearch.close()
+  document.querySelector<HTMLButtonElement>('.skein-markdown-view-close')?.click()
+})
+
+async function waitFor(check: () => boolean | Promise<boolean>, timeoutMs = 1500): Promise<void> {
   const started = Date.now()
-  while (!check()) {
+  while (!(await check())) {
     if (Date.now() - started > timeoutMs) throw new Error('等待超时')
     await new Promise((resolve) => setTimeout(resolve, 5))
   }
 }
 
-async function openSearch(): Promise<HTMLInputElement> {
-  await app!.ctx.commands.run({ plugin: 'search', name: 'open' })
-  await waitFor(() => document.querySelector('.skein-search-input') !== null)
-  return document.querySelector<HTMLInputElement>('.skein-search-input')!
-}
-
-async function type(input: HTMLInputElement, value: string): Promise<void> {
-  input.value = value
-  input.dispatchEvent(new Event('input', { bubbles: true }))
-}
-
-describe('search 插件', () => {
-  it('注册 topbar 命令贡献，Ctrl/Cmd+K 打开搜索面板', async () => {
-    await bootApp()
-    const entry = app!.ctx.commands
-      .contributions('topbar')
-      .find((candidate) => candidate.ref.plugin === 'search')
-    expect(entry?.contribution).toMatchObject({
-      label: '搜索',
-      icon: '⌕',
-      placement: 'topbar',
-      order: 15,
-    })
-
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }))
-    await waitFor(() => document.querySelector('.skein-search') !== null)
-    expect(document.querySelector('.skein-search')).not.toBeNull()
+describe('搜索', () => {
+  it('查路径、标题和正文；空查询返回笔记', async () => {
+    expect((await app.ctx.noteSearch.query('变化率')).map((result) => result.path)).toEqual(['notes/a.md'])
+    expect((await app.ctx.noteSearch.query('notes/b.md')).map((result) => result.path)).toEqual(['notes/b.md'])
+    expect((await app.ctx.noteSearch.query('')).length).toBe(2)
+    expect((await app.ctx.noteSearch.query('变化率'))[0]?.excerpt).toContain('变化率')
   })
 
-  it('空查询列出笔记，输入正文关键词命中并可 Enter 打开', async () => {
-    await bootApp()
-    const input = await openSearch()
-    await waitFor(() => document.querySelectorAll('.skein-search-result').length === 2)
-
-    await type(input, '苹果')
+  it('搜索面板列出结果，点击结果打开可编辑笔记', async () => {
+    app.ctx.noteSearch.open()
+    expect(app.ctx.screen.overlays).toBe(1)
+    const input = document.querySelector<HTMLInputElement>('.skein-search-input')
+    expect(input).not.toBeNull()
+    input!.value = '累积'
+    input!.dispatchEvent(new Event('input', { bubbles: true }))
     await waitFor(() => document.querySelectorAll('.skein-search-result').length === 1)
-    expect(document.querySelector('.skein-search-title')?.textContent).toBe('Alpha')
-
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
-    await waitFor(() => document.querySelector('.skein-editor') !== null)
-    expect(document.querySelector('.skein-editor-path')?.textContent).toBe('notes/alpha.md')
-    expect(document.querySelector('.skein-search-backdrop')).toBeNull()
+    const result = document.querySelector<HTMLButtonElement>('.skein-search-result')
+    expect(result?.textContent).toContain('积分')
+    result!.click()
+    await waitFor(() => document.querySelector('.skein-markdown-view-dialog') !== null)
+    expect(app.ctx.screen.overlays).toBe(1)
+    const dialog = document.querySelector('.skein-markdown-view-dialog')
+    expect(dialog?.textContent).toContain('积分是累积')
+    expect(dialog?.querySelector('.skein-markdown-view-edit')).not.toBeNull()
+    dialog?.querySelector<HTMLButtonElement>('.skein-markdown-view-close')?.click()
   })
 
-  it('标题匹配、上下键切换、Esc 关闭', async () => {
-    await bootApp()
-    const input = await openSearch()
+  it('搜索面板：分组、匹配高亮、清空、键盘上下与 Enter', async () => {
+    app.ctx.noteSearch.open()
+    expect(app.ctx.screen.overlays).toBe(1)
+    const input = document.querySelector<HTMLInputElement>('.skein-search-input')!
     await waitFor(() => document.querySelectorAll('.skein-search-result').length === 2)
-
-    await type(input, 'beta')
+    expect(document.querySelector('.skein-search-section')?.textContent).toBe('全部笔记')
+    input.value = '变化率'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
     await waitFor(() => document.querySelectorAll('.skein-search-result').length === 1)
-    expect(document.querySelector('.skein-search-title')?.textContent).toBe('Beta')
-
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
-    await waitFor(() => document.querySelector('.skein-search-backdrop') === null)
-
-    const again = await openSearch()
+    expect(document.querySelector('.skein-search-section')?.textContent).toBe('匹配结果')
+    expect(document.querySelectorAll('.skein-search-result mark').length).toBeGreaterThan(0)
+    const clear = document.querySelector<HTMLButtonElement>('.skein-search-clear')!
+    expect(clear.hidden).toBe(false)
+    clear.click()
     await waitFor(() => document.querySelectorAll('.skein-search-result').length === 2)
-    again.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
-    const active = document.querySelector<HTMLElement>('.skein-search-result.is-active')
-    expect(active?.dataset.index).toBe('1')
-    again.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }))
+    expect(document.querySelector('.skein-search-section')?.textContent).toBe('全部笔记')
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    expect(document.querySelector<HTMLElement>('.skein-search-result.is-active')?.dataset.index).toBe('1')
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
     expect(document.querySelector<HTMLElement>('.skein-search-result.is-active')?.dataset.index).toBe('0')
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await waitFor(() => document.querySelector('.skein-markdown-view-dialog') !== null)
+    expect(document.querySelector('.skein-search-backdrop')).toBeNull()
+    expect(app.ctx.screen.overlays).toBe(1)
+    document.querySelector<HTMLButtonElement>('.skein-markdown-view-close')?.click()
   })
 
-  it('匹配文本高亮；清空按钮恢复全部笔记', async () => {
-    await bootApp()
-    const input = await openSearch()
-    await waitFor(() => document.querySelectorAll('.skein-search-result').length === 2)
-    await type(input, 'alpha')
-    await waitFor(() => document.querySelectorAll('.skein-search-result').length === 1)
-    expect(document.querySelector('.skein-search-title mark')?.textContent).toBe('Alpha')
-    const clear = document.querySelector<HTMLButtonElement>('.skein-search-clear')
-    expect(clear?.hidden).toBe(false)
-    clear!.click()
-    await waitFor(() => document.querySelectorAll('.skein-search-result').length === 2)
-    expect(input.value).toBe('')
-    expect(document.querySelector<HTMLButtonElement>('.skein-search-clear')?.hidden).toBe(true)
-  })
-
-  it('command search.close 与点击 backdrop 都能关闭', async () => {
-    await bootApp()
-    await openSearch()
-    await app!.ctx.commands.run({ plugin: 'search', name: 'close' })
-    expect(document.querySelector('.skein-search-backdrop')).toBeNull()
-
-    await openSearch()
-    const backdrop = document.querySelector<HTMLElement>('.skein-search-backdrop')!
-    backdrop.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }))
-    expect(document.querySelector('.skein-search-backdrop')).toBeNull()
+  it('Ctrl/Cmd+K 打开搜索', () => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))
+    expect(document.querySelector('.skein-search-backdrop')).not.toBeNull()
+    expect(app.ctx.screen.overlays).toBe(1)
+    app.ctx.noteSearch.close()
+    expect(app.ctx.screen.overlays).toBe(0)
   })
 })

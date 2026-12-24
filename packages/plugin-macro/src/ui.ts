@@ -1,5 +1,5 @@
 import type { Context } from 'cordis'
-import type { CommandContributionEntry, CommandRef, NodeRecord, Screen, ScreenOverlay } from '@skein/protocol'
+import type { CommandContributionEntry, CommandRef, NodeRecord, Screen } from '@skein/protocol'
 import {
   normalizeSteps,
   type MacroDocument,
@@ -7,7 +7,7 @@ import {
   type MacroState,
   type MacroStep,
   type MacroTemplate,
-} from './service.js'
+} from './core.js'
 import { PanelNode, type PanelRuntime } from './panel.js'
 
 export { PanelNode, readPanelOpen } from './panel.js'
@@ -23,7 +23,6 @@ const readEditorMacroId = (node: NodeRecord | null | undefined): string | null =
 
 const STYLE_ID = 'skein-macro-ui-style'
 const CSS = `
-.skein-macro-backdrop, .skein-macro-editor-backdrop { align-items: flex-start !important; padding-top: 7vh !important; }
 .skein-macro-panel, .skein-macro-editor-panel { width: min(720px, calc(100vw - 32px)); max-height: min(84vh, 780px); display: flex;
   flex-direction: column; overflow: hidden; color: var(--skein-text); background: var(--skein-bg-secondary);
   border: 1px solid var(--skein-border-strong); border-radius: var(--skein-radius-l);
@@ -107,7 +106,6 @@ const CSS = `
 .skein-macro-editor-foot button:hover { background: var(--skein-bg-hover); }
 .skein-macro-editor-foot .skein-macro-save { color: #fff; }
 @media (max-width: 620px) {
-  .skein-macro-backdrop, .skein-macro-editor-backdrop { padding: 12px 8px !important; }
   .skein-macro-panel, .skein-macro-editor-panel { width: calc(100vw - 16px); max-height: calc(100dvh - 24px); }
   .skein-macro-head, .skein-macro-scroll, .skein-macro-editor-scroll, .skein-macro-editor-foot {
     padding-left: 12px; padding-right: 12px; }
@@ -154,7 +152,6 @@ const stepSub = (step: MacroStep): string => {
 
 /** 宏面板：管理功能节点、克隆、放到画布、宏模板。 */
 export class MacroPanel {
-  private overlay: ScreenOverlay | null = null
   private panel: HTMLElement | null = null
   private surfaceHost: HTMLElement | null = null
   private scroll: HTMLElement | null = null
@@ -169,41 +166,15 @@ export class MacroPanel {
   ) {}
 
   close(): void {
-    const overlay = this.overlay
-    if (overlay) {
-      overlay.close()
-      return
-    }
     if (!this.panelNode.usesSurface) return
     this.panelNode.hide()
     this.editor?.close()
   }
 
   open(): void {
-    if (this.panelNode.usesSurface) {
-      this.panelNode.show()
-      this.render()
-      this.focusPanel()
-      return
-    }
-    if (this.panel) return
-    injectStyle()
-    const overlay = this.screen.overlay({
-      label: '宏',
-      className: 'skein-macro-backdrop',
-      closeOnBackdrop: true,
-      onClose: () => {
-        if (this.overlay !== overlay) return
-        this.editor?.close()
-        this.editor = null
-        this.overlay = null
-        this.panel = null
-        this.scroll = null
-      },
-    })
-    this.overlay = overlay
-    const panel = this.createPanel()
-    overlay.element.append(panel)
+    if (!this.panelNode.usesSurface) return
+    this.panelNode.show()
+    this.render()
     this.focusPanel()
   }
 
@@ -283,8 +254,6 @@ export class MacroPanel {
   }
 
   teardown(): void {
-    const overlay = this.overlay
-    if (overlay) overlay.close()
     this.editor?.teardown()
     this.editor = null
   }
@@ -522,7 +491,6 @@ export class MacroPanel {
 
 /** 宏编辑器：管理步骤、命令参数与笔记模板，不改正在运行的节点。 */
 export class MacroEditor {
-  private overlay: ScreenOverlay | null = null
   private panel: HTMLElement | null = null
   private surfaceHost: HTMLElement | null = null
   private readonly panelNode = new PanelNode({ owner: 'macro', kind: 'macro-editor-panel', id: 'macro-editor-panel' })
@@ -562,31 +530,12 @@ export class MacroEditor {
     }
     injectStyle()
     this.steps = macro.steps.map((step) => JSON.parse(JSON.stringify(step)) as MacroStep)
-    if (this.panelNode.usesSurface) {
-      this.opening = true
-      const record = this.panelNode.show({ macroId: this.id })
-      this.opening = false
-      if (!record) return
-      this.mountPanel(macro)
-      this.focusPanel()
-      return
-    }
-    const overlay = this.screen.overlay({
-      label: '编辑宏',
-      className: 'skein-macro-editor-backdrop',
-      closeOnBackdrop: true,
-      onClose: () => {
-        if (this.overlay !== overlay) return
-        this.overlay = null
-        this.panel = null
-        this.stepList = null
-        this.error = null
-        this.nameInput = null
-        this.descriptionInput = null
-      },
-    })
-    this.overlay = overlay
-    overlay.element.append(this.createPanel(macro))
+    if (!this.panelNode.usesSurface) return
+    this.opening = true
+    const record = this.panelNode.show({ macroId: this.id })
+    this.opening = false
+    if (!record) return
+    this.mountPanel(macro)
     this.focusPanel()
   }
 
@@ -802,16 +751,10 @@ export class MacroEditor {
   }
 
   teardown(): void {
-    const overlay = this.overlay
-    if (overlay) overlay.close()
+    this.opening = false
   }
 
   close(): void {
-    const overlay = this.overlay
-    if (overlay) {
-      overlay.close()
-      return
-    }
     if (!this.panelNode.usesSurface) return
     this.panelNode.hide()
   }

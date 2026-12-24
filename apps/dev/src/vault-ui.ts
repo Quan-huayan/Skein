@@ -1,5 +1,5 @@
 import type { Context } from 'cordis'
-import type { NodeData, NodeId, NodeRecord, ScreenOverlay } from '@skein/protocol'
+import type { NodeData, NodeId, NodeRecord } from '@skein/protocol'
 import type { VaultController, VaultEntry } from './vaults.js'
 
 const PANEL_OWNER = 'vaults'
@@ -40,7 +40,6 @@ const readPanelOpen = (record: NodeRecord | null | undefined): boolean | null =>
 
 const STYLE_ID = 'skein-vaults-style'
 const CSS = `
-.skein-vaults-overlay { align-items: center; }
 .skein-vaults { display: flex; flex-direction: column; width: min(520px, 100%); max-height: min(620px, 84vh);
   overflow: hidden; color: var(--skein-text); background: var(--skein-bg-secondary);
   border: 1px solid var(--skein-border-strong); border-radius: 16px;
@@ -154,7 +153,6 @@ export function registerVaultUi(
   onSwitch: (id: string) => Promise<void>,
 ): () => void {
   injectStyle()
-  let overlay: ScreenOverlay | null = null
   let panelEl: HTMLElement | null = null
   let stage: PanelStage | null = null
   let nodes: PanelNodes | null = null
@@ -185,14 +183,6 @@ export function registerVaultUi(
   }
 
   const close = (): void => {
-    const active = overlay
-    if (active) {
-      overlay = null
-      active.close()
-      panelEl = null
-      openState = false
-      return
-    }
     if (!stage) return
     const id = panelNodeId
     openState = false
@@ -204,12 +194,11 @@ export function registerVaultUi(
     }
   }
 
-  const createPanel = (modal: boolean): HTMLElement => {
+  const createPanel = (): HTMLElement => {
     injectStyle()
     const panel = document.createElement('section')
     panel.className = 'skein-vaults'
     panel.setAttribute('role', 'dialog')
-    if (modal) panel.setAttribute('aria-modal', 'true')
     panel.setAttribute('aria-label', '切换仓库')
     panel.tabIndex = -1
 
@@ -348,28 +337,8 @@ export function registerVaultUi(
   }
 
   const open = (): void => {
-    if (stage?.isMounted && nodes) {
-      openSurface()
-      return
-    }
-    if (overlay) return
-    const handle = ctx.screen.overlay({
-      label: '仓库',
-      className: 'skein-vaults-overlay',
-      closeOnBackdrop: true,
-      onClose: () => {
-        if (overlay !== handle) return
-        overlay = null
-        panelEl = null
-        openState = false
-      },
-    })
-    overlay = handle
-    handle.element.dataset.vaults = ''
-    const element = createPanel(true)
-    handle.element.append(element)
-    openState = true
-    element.focus()
+    if (!stage?.isMounted || !nodes) return
+    openSurface()
   }
 
   const attachPanel = (host: HTMLElement, node: NodeRecord): void => {
@@ -379,7 +348,7 @@ export function registerVaultUi(
       openState = open
     }
     if (panelEl && panelEl.parentElement !== host) panelEl.remove()
-    if (!panelEl) panelEl = createPanel(false)
+    if (!panelEl) panelEl = createPanel()
     if (panelEl.parentElement !== host) host.append(panelEl)
     stage?.setSurfaceHidden(node.id, open !== true)
   }

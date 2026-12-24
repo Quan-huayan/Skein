@@ -1,6 +1,8 @@
 # 实施记录
 
 > 设计见 [design.md](design.md)。这里只记状态、验收、偏差与下一轮，不放设计判断。
+>
+> 以下为历史实施记录；早期包名、文件和路径用于记录当时的决策，当前结构以 [architecture.md](architecture.md) 与 [stage.md](stage.md) 为准。
 
 ## 状态
 
@@ -8,23 +10,23 @@
 |---|---|---|---|
 | V0 骨架 | ✅ 完成 | 打开工作区、网格可平移缩放、关掉重开视角还在 | 种子 `workspace.json`；`ui.applyDoc` 渲染根 `canvas`；相机写 meta 并恢复 |
 | V1 第一张卡片 | ✅ 完成 | 现成 md vault 自动出卡片；新建笔记；拖动卡片，重启位置不变；改名不断链 | `(note, card)`、placement 持久化、md ↔ 节点一一对应、UUID 生效 |
-| V2 空间自由化 | ✅ 完成 | 卡片拖进 dock 变按钮，拖回画布变卡片 | 角色重解析、doc 只改 parent / placement、md hash 不变、重启形态不变 |
+| 空间自由化 | ✅ 完成 | 卡片拖进 dock 变按钮，拖回画布变卡片 | 角色重解析、doc 只改 parent / placement、md hash 不变、重启形态不变 |
 | V3 编辑闭环 | ✅ 完成 | CodeMirror 编辑、保存、外部改动可见、block 拖到画布 | 原子写回、hash 更新、unresolved、block 定位 |
 | V4 收口 | ✅ 完成 | 10k 投影 62ms、拷走可读、冲突只读、缺插件占位 | 性能 + 自足 + 冲突 + 占位四条同时过 |
 | V6.1 UI 刷新 | ✅ 完成 | 深/浅/跟随系统主题、字体插件、双栏设置、屏幕边缘停靠、圆形开场、笔记七形态、搜索重做、删除笔记、中英文 | 179 tests；typecheck/build；真实 Chromium 1440/760；axe 深浅 0 violations |
 | V7 视图与整理 | ✅ 完成 | 画布 / 列表切换、行角色、收纳槽往返、显式整理与一次撤销；停靠几何修复 | 195 tests；Chromium 列表滚动 / 整理不重叠 / 停靠不再重叠；axe 0 |
 | V8 扩展插件与交互 | ✅ 完成 | 关系节点直接插入 / 内联编辑 / 形态；代码块高亮；AI / 状态栏 / TODO / 日程 / PDF / 导出 PDF / 宏 | 211 tests；typecheck、tsc -b、Vite build 通过 |
 | V9 外部软件入口 | ✅ 完成 | 顶栏「入口」把 URL / Deep Link 做成可拖动、可连线的 entry 节点；插件可注册新入口类型 | 216 tests；typecheck、tsc -b、Vite build 通过 |
-| V10 节点协议内核 | 🟡 进行中 | `NodeRecord` 目标类型、`ctx.protocols` owner / 协议 / role 解析、`ctx.nodes` owner 绑定节点 store（持久化到 `.skein/nodes.json`）；旧 Node/UI 模型与兼容层直接删除 | 223 tests；typecheck、tsc -b、Vite build 通过 |
-| V11 协议驱动工作台 | 🟡 进行中 | 新增 protocol workbench、note / label / entry 协议与共享 Markdown 阅读层；主 dev app 已切到 v2 bundle，启动扫描 .md 生成 note 节点并自动放入画布；note 点开只读全文并支持原始 Markdown 编辑保存，label 可带 md 说明，entry 点击打开外部目标；画布支持拖背景平移与滚轮缩放并写回 camera；Live Preview / 分栏编辑器待迁回；v2 search 已落地（Ctrl/⌘K 命令面板，结果行复用 note row role）；外观按旧 UI 重做（深/浅主题 token、悬浮顶栏、弹出表单、note 卡摘要） | 249 tests；typecheck、tsc -b、Vite build 通过；v2 首屏 JS 约 109 KB + CSS 9 KB |
+| V10 节点协议内核 | ✅ 完成 | `NodeRecord` 目标类型、`ctx.protocols` owner / 协议 / role 解析、`ctx.nodes` owner 绑定节点 store（持久化到 `.skein/nodes.json`）；旧 Node/UI 模型与兼容层已删除 | 223 tests；typecheck、tsc -b、Vite build 通过 |
+| V11 协议驱动工作台 | ✅ 完成 | protocol workbench、note / label / entry / relation / block 协议、stage surface、Flowing UI、搜索、PDF、宏、AI 与全部面板均已迁入；旧版界面 与兼容壳已删除 | 见最终清理记录 |
 
-测试：TS 67 个文件、327 个用例（`pnpm test`）；Rust 3 个用例（`cargo test`）。
+测试：见 `pnpm test`；Rust 3 个用例（`cargo test`）。
 构建：`pnpm build`（tsc 项目引用）；`pnpm --filter @skein/app-dev build`（Vite）。
 
 ## V0 交付
 
 - **协议**：`@skein/protocol` 保持 types-only；`Context` / `Events` 声明合并、Node / WorkspaceDoc / DocOp、Storage / Meta / Index / Commands / UI / Workspace 契约、Host 原语 `FsHost` / `StoreHost`。
-- **Host**：bootstrap 把 `fs` / `store` 放进各自 `isolate` scope，再按 `@skein/bundle-default` 顺序装插件；`@skein/host/dev` 提供 memory / localStorage 两套原语。
+- **Host**：bootstrap 把 `fs` / `store` 放进各自 `isolate` scope，再按 `@skein/bundle` 顺序装插件；`@skein/host/dev` 提供 memory / localStorage 两套原语。
 - **storage-fs**：路径校验、SHA-256、条件写冲突、原子写（Host）、watch、外部改动补 hash、origin 跳过自己的写入。
 - **meta-sqlite**：按调用者 fiber 分片、不透明 JSON、watch；`index` 以同一 store 做 Derived 缓存。
 - **ui**：`applyDoc` → 角色解析 → retained DOM；free / dock / flow / overlay 布局；相机 pan/zoom、网格、几何 API；ViewState 写 meta（固定 ui 分片）。
@@ -41,7 +43,7 @@
 - **内容刷新**：storage watch → 重读 md → `ui.invalidate()`；缺失文件渲染成占位卡，节点留在 doc。
 - **注册时序**：adapter 注册后 workspace 重新投影（`ui/registry-changed`），避免启动时先投影成占位。
 
-## V2 交付
+## 交付
 
 - **种子 dock**：`createSeedDoc` 生成 `dock-main`（type `dock`，placement `24,24,760,56`）；空 dock 显示“把卡片拖到这里”。dock 是种子容器，不是代码里的区域。
 - **`(note, shortcut)`**：text 注册紧凑按钮角色；同一 note 在 canvas 是 card、在 dock 是 shortcut，数据一行不动。
@@ -51,7 +53,7 @@
 - **P2 operation 分组**：`ctx.extend({ [Symbol.for('skein.operation')]: { id } })`；storage 事件带 `operation`；workspace 的防抖写盘沿用同一次交互的 operation。
 - **悬空 ref**：缺失文件 / 未知 UUID 渲染占位，节点留在 doc，不自动删除。
 
-验收测试：`packages/plugin-text/test/v2.spec.ts`；浏览器 CDP 实测“卡片 → dock → 卡片 → 刷新”，md localStorage 字节不变、位置与形态保留。
+验收测试：`packages/plugin-text/test/.spec.ts`；浏览器 CDP 实测“卡片 → dock → 卡片 → 刷新”，md localStorage 字节不变、位置与形态保留。
 
 ## V3 交付
 
@@ -158,7 +160,7 @@
 
 ## 搜索插件与插件开关（2026-12-03）
 
-- **搜索插件**：新增 `@skein/plugin-search`。只 inject `index` 与 `commands`，不 import 其它插件；`search.open` 带 `placement: 'topbar'` 注册，`Ctrl/Cmd+K` 打开弹层。空查询列出全部笔记，输入后按标题 / 路径 / 正文做简单排序；Enter 通过 `{ plugin: 'text', name: 'open' }` 打开笔记。包、bundle 条目、tsconfig、lockfile 都已接入，bundle-default 里是唯一 `required: false` 的插件。
+- **搜索插件**：新增 `@skein/plugin-search`。只 inject `index` 与 `commands`，不 import 其它插件；`search.open` 带 `placement: 'topbar'` 注册，`Ctrl/Cmd+K` 打开弹层。空查询列出全部笔记，输入后按标题 / 路径 / 正文做简单排序；Enter 通过 `{ plugin: 'text', name: 'open' }` 打开笔记。包、bundle 条目、tsconfig、lockfile 都已接入，bundle 里是唯一 `required: false` 的插件。
 - **插件开关**：`BundleEntry` 增加 `id / label / description / required`（`required` 默认 true）。boot 先装 required，再用 settings 的 `plugin.<id>` 读 optional 是否加载；`BootedApp.plugins` 返回 `{ id, label, description?, required, enabled }`。app 壳在设置里注册「插件」分区：可选插件是 boolean，核心插件显示「核心」锁定；描述明确「下次启动生效」。
 - **框架验证结果**：搜索插件没有改 core，只加包 + bundle 条目 + 设置条目，说明「独立消费者 + 自己 UI + 命令贡献」这条路径是通的。friction 也很具体：当时 `IndexHit` 没有 links/title、`score` 不填；后续回迁时已补 links/title，score 仍由 provider 定义。index 是线性 KV 不是 FTS、没有快捷键 / 命令面板贡献点（`Ctrl+K` 由插件自己监听）、打开笔记靠 `text.open` 字符串引用、插件开关需要重启而不是运行时装卸。
 - **测试**：新增 `packages/plugin-search/test/search.spec.ts`（topbar 贡献、Ctrl+K、空查询、正文/标题命中、Enter 打开、Esc/backdrop 关闭）；host 测试覆盖 `plugin.search` 关闭后搜索命令不再注册、重新开启后恢复；shell 测试覆盖插件分区的可选开关与核心锁定。全量 `pnpm test` **120 passed**、`pnpm typecheck` 通过。
@@ -369,31 +371,31 @@
 
 ## Cordis 执行与插件可选化（2026-12-19）
 
-先不继续加功能，先把 Cordis 的执行语义与 v2 的“核心插件”清单收回。
+先不继续加功能，先把 Cordis 的执行语义与 的“核心插件”清单收回。
 
 - **Cordis 语义**：`inject` 是硬依赖，没有 optional 语法；缺服务时插件停在 `PENDING`，`apply` 不执行，`await fiber` 仍会 resolve。启动必须验收 `fiber.state === ACTIVE`。详见 [Cordis 执行语义](cordis.md)。
 - **boot 验收**：全部 required / enabled optional 装完后统一 await 并检查 fiber 状态；enabled 但未激活会报 `插件未激活：<id>`，列出 `inject`。可选伴侣继续用 `ctx.inject([...], sub)`，不阻塞父插件；TODO / 日程的 status 摘要和标签 / 入口的创建 UI 都是这个模式。
-- **非核心插件**：`bundle-v2` 从 23 required / 5 optional 变为 15 required / 13 optional；把命令面板、帮助、标签、入口、搜索、视图与整理、状态栏、导出 PDF 改为 `required: false`。
-- **入口去耦合**：标签与入口的顶栏创建命令和表单从 `apps/dev/src/v2-main.ts` 移回各自插件；dev 入口不再访问 `ctx.labels` / `ctx.entryNodes`。创建命令只在 `commands` + `workbench` 可用时通过 `ctx.inject` 挂载；协议本体不依赖这两个伴侣。
+- **非核心插件**：`bundle` 从 23 required / 5 optional 变为 15 required / 13 optional；把命令面板、帮助、标签、入口、搜索、视图与整理、状态栏、导出 PDF 改为 `required: false`。
+- **入口去耦合**：标签与入口的顶栏创建命令和表单从 `apps/dev/src/main.ts` 移回各自插件；dev 入口不再访问 `ctx.labels` / `ctx.entryNodes`。创建命令只在 `commands` + `workbench` 可用时通过 `ctx.inject` 挂载；协议本体不依赖这两个伴侣。
 - **数据不随插件消失**：停用 label / entry 后节点仍留在 `.skein/nodes.json`，协议解析为 null，workbench 显示未解释占位；状态栏停用后 todos / schedule 仍启动。
-- **验证**：新增 `packages/host/test/boot.spec.ts`（Cordis 缺依赖与可选子 fiber）、`apps/dev/test/v2-pluggable.spec.ts`（八插件 optional / 一起停用 / 节点占位 / 创建 UI）；全量 65 文件 / 306 用例，`pnpm typecheck`、`pnpm build` 通过。真实 Chromium 中八个插件全部停用后仍有 15 个核心，topbar 无对应按钮、statusbar 不渲染、todos / schedule 服务仍在，控制台无错误。
-- **边界**：这一轮只收回插件边界。顶栏 / 状态栏仍由壳固定挂载，收纳槽仍是 workbench 内的 fixed div，任务栏表面尚未节点化；这些是下一轮的 Flowing UI 架构债，不用“旧 UI 也有”作为保留理由。
+- **验证**：新增 `packages/host/test/boot.spec.ts`（Cordis 缺依赖与可选子 fiber）、`apps/dev/test/skein-pluggable.spec.ts`（八插件 optional / 一起停用 / 节点占位 / 创建 UI）；全量 65 文件 / 306 用例，`pnpm typecheck`、`pnpm build` 通过。真实 Chromium 中八个插件全部停用后仍有 15 个核心，topbar 无对应按钮、statusbar 不渲染、todos / schedule 服务仍在，控制台无错误。
+- **边界**：这一轮只收回插件边界。顶栏 / 状态栏仍由壳固定挂载，收纳槽仍是 workbench 内的 fixed div，任务栏表面尚未节点化；这些是下一轮的 Flowing UI 架构债，不用“旧版界面 也有”作为保留理由。
 
 ## 插件热插拔与收纳槽 pill 归位（2026-12-19）
 
 - **热插拔**：`plugin.<id>` settings 变化不再等下次启动；host 立即 `fiber.dispose()` / `ctx.use()`，同 id 串行化。boot 仍做 ACTIVE 验收。新增 `plugins/changed` / `protocols/changed` 事件。
-- **插件生命周期清理**：label / entry / status / pdf-v2 / macro-v2 的 owner / 协议注册改为 effect；AI / PDF / macro / export / entry 的浮层关闭；legacy search 的命令注册补 effect；AI / 旧状态栏接热加载后的后续初始化。
-- **收纳槽 pill 归位**：workbench 移除 `.skein-workbench-stow`、计数、拖拽收纳和内置 surface；新增 `registerSurface(surface)` 扩展点。`organize-v2` 通过 surface 自己挂收纳槽 pill、计数和 onDrop；workbench 不装 organize 时没有这块界面，热拔掉 organize 时它立即消失，重装恢复。列表里的 hidden 分组 / 行内收纳操作仍在 workbench。
+- **插件生命周期清理**：label / entry / status / pdf / macro 的 owner / 协议注册改为 effect；AI / PDF / macro / export / entry 的浮层关闭；legacy search 的命令注册补 effect；AI / 旧状态栏接热加载后的后续初始化。
+- **收纳槽 pill 归位**：workbench 移除 `.skein-workbench-stow`、计数、拖拽收纳和内置 surface；新增 `registerSurface(surface)` 扩展点。`organize` 通过 surface 自己挂收纳槽 pill、计数和 onDrop；workbench 不装 organize 时没有这块界面，热拔掉 organize 时它立即消失，重装恢复。列表里的 hidden 分组 / 行内收纳操作仍在 workbench。
 - **协议变化**：`ctx.protocols` 注册 / 注销发 `protocols/changed`；workbench 监听后对节点重新调用协议解释。label 热拔掉后既有卡片立即变成未解释占位，热插回恢复，不删除节点。
 - **验证**：13 个可选插件热插拔测试；workbench / organize surface 归属测试；legacy search / status 热插拔测试；全量 65 文件 / 311 用例，typecheck、tsc -b 通过。
-- **边界**：workbench 列表仍把 `hidden` 项分成「收纳槽」并带行内收纳 / 取出按钮；这是下一轮要继续判断是否归 `organize-v2` 的 UI。顶栏 / 状态栏仍是壳固定挂载，任务栏表面尚未节点化。
+- **边界**：workbench 列表仍把 `hidden` 项分成「收纳槽」并带行内收纳 / 取出按钮；这是下一轮要继续判断是否归 `organize` 的 UI。顶栏 / 状态栏仍是壳固定挂载，任务栏表面尚未节点化。
 
 
 ## 舞台与 surface role（2026-12-19）
 
-- 新增核心插件 `@skein/plugin-stage`（required）。`stage-main` 节点拥有 `items` 引用，按 `fill / anchor / box` + `order` 管理表面；节点被删除时 item 回收，插件停用但节点仍在时保留为未解释占位。应用壳只挂 stage 与 screen；`#topbar` / `toolbar.mount()` / `workbench.mount()` / `DeskSurface` 直挂在 v2 入口退场。
+- 新增核心插件 `@skein/plugin-stage`（required）。`stage-main` 节点拥有 `items` 引用，按 `fill / anchor / box` + `order` 管理表面；节点被删除时 item 回收，插件停用但节点仍在时保留为未解释占位。应用壳只挂 stage 与 screen；`#topbar` / `toolbar.mount()` / `workbench.mount()` / `DeskSurface` 直挂在 入口退场。
 - 协议 role 新增有状态表面通道：`mount(node, context)` 返回 `{ focus?, update?, destroy? }`；`surface` 元数据声明默认落位、层序、能力与 `applies` 过滤。workbench（order 10 / fill）、editor desk（order 20 / fill）、toolbar（order 100 / top-right）实现 `surface` role；toolbar 的 topbar 节点与 command 节点用 `applies` 区分。轻量 card / row / shortcut 继续用 `render`。
-- `BundleEntry.defaultEnabled`；`bundle-v2` 的 13 个可选插件全部默认关闭，设置里仍可热开启。`bundle-v2` 现在 16 required / 13 optional；`bundle-default` / `?legacy` 不变。
+- `BundleEntry.defaultEnabled`；`bundle` 的 13 个可选插件全部默认关闭，设置里仍可热开启。`bundle` 现在 16 required / 13 optional；`bundle` / `?legacy` 不变。
 - 新增 `nodes/changed` 事件（spawn / update / remove），stage 与引用清理按它增量响应；舞台先连接 wrapper 再 mount，避免 toolbar 以其 root 是否 connected 判断挂载。
 - 核心 bug / 耦合：`note` 不再反向 `ctx.inject(['editor'])`，打开 / 关闭改走 `text.open` / `text.close` 命令；`note.delete` 不再硬编码清理 `block` / `relation` 节点，由各自插件监听节点删除清理；`workbench.reconcileNodes()` 用持久化 `seen` 只接纳新节点，启动不再把所有未放置 note 重新灌回。
 - 验证：新增 `packages/plugin-stage/test/stage.spec.ts`（种子 / surface 挂载 / toolbar 真实命令 / editor desk 真实 DOM / 占位 / placement 重启恢复）、`apps/dev/test/coupling.spec.ts`（包依赖与服务 inject 图无环、note 不反向依赖 editor）；全量 67 文件 / 322 用例，`pnpm typecheck`、`pnpm build`、Vite build 通过。真实 Chromium（Playwright）1440×900 / 760×820：fresh 与 demo 都只有一个 stage 根，可选插件 0 个启用，editor desk 在 stage 内，demo 37 条边，设置面板打开，axe WCAG AA 0 violations。
@@ -406,14 +408,14 @@
 - **表面几何**：`stage` 统一接管表面拖动、缩放、边缘停靠，并为停靠表面提供 `↗` 收回按钮：`dragHandle` 决定可拖区域，8 个 resize handle（box）或内侧 handle（dock），拖到舞台左 / 右 / 下边显示 dock preview；pointer 坐标以 stage root 为基准，拖拽中按 grab 偏移跟随，视口内 clamp。拖拽开始会把表面提到最前（order + 1）；从浮动停靠时保存 `restore`，拖离停靠边时恢复原来的浮动大小。
 - **editor 几何**：editor 协议用 `placement(node)` 把 desk 数据的 dock / rect 交给舞台；`DeskSurface` 进入 hosted 模式后只负责内容，自身拖动 / 缩放 / 停靠入口禁用；舞台 `place` 回调把最终 placement 镜像回 desk 数据。760 宽 demo desk 现在被 clamp 到视口内（x 由 840 → 184），不再出屏。
 - **工具栏成员**：`toolbar-main.commands` 现在是用户可编辑的成员列表，按钮可在栏内拖动换位（插入指示 + 顺序持久化）；命令贡献只负责 materialize command 节点，`known` 记录已接纳的 command，用户拖出后不会被 `sync` 自动加回。拖按钮到画布是移动；任意支持 `shortcut` role 的节点（note / label / entry / block / relation 等）可拖入工具栏；工具栏表面提供 drop handle，stage 的 `skein:node-drop` 路由负责跨表面落点。顶栏加了可拖 grip；box 模式使用 `fitWidth` + `ResizeObserver`，宽度随内容变化并写回 placement；`toolbar → workbench` 用 `workbench.dropAt`，拖到停靠栏会被收纳而不是落在栏背后。
-- **停靠栏**：改为 workbench 画布世界容器（不是固定 chrome 工具栏）。`CanvasData.dock` 持久化 `panel / window` 模式与 x/y/w/h，默认 `panel` 随画布相机移动；可拖 bar 背景移动、拖右下角缩放、pin 切换窗口固定（切换时保持屏幕位置/大小）。停靠节点仍是 `canvas.items` 的图节点，workbench 用 chip 的 DOM box 反算世界坐标并继续绘制连接；chip 可点击、拖回画布或拖到工具栏。移除额外标题/计数，只保留旧 UI 的「把卡片拖到这里」；organize-v2 只保留面板 / 命令，不再注册 stow surface。
+- **停靠栏**：改为 workbench 画布世界容器（不是固定 chrome 工具栏）。`CanvasData.dock` 持久化 `panel / window` 模式与 x/y/w/h，默认 `panel` 随画布相机移动；可拖 bar 背景移动、拖右下角缩放、pin 切换窗口固定（切换时保持屏幕位置/大小）。停靠节点仍是 `canvas.items` 的图节点，workbench 用 chip 的 DOM box 反算世界坐标并继续绘制连接；chip 可点击、拖回画布或拖到工具栏。移除额外标题/计数，只保留旧版界面 的「把卡片拖到这里」；organize 只保留面板 / 命令，不再注册 stow surface。
 - **拖拽清理**：所有指针拖拽统一在越过阈值后 pointer capture，监听 `buttons=0` / `lostpointercapture` / 窗口失焦 / pointercancel，并按 pointerId 过滤；toolbar / workbench / dock 在拖拽期间延后刷新，pointercancel 回滚。修复松手后继续拖动、ghost / 插入指示器残留、click 丢失和拖拽被重绘打断。
 - **验证**：67 文件 / 327 tests；typecheck、tsc -b、Vite build 通过；真实 Chromium 1440×900 / 760×820 验证：editor 拖 / 缩放 / 左停靠 / 停靠边缩放 / 拖出恢复、工具栏 command 拖出不复制、note 拖入拖出工具栏、工具栏 surface 拖动且 box 宽度随内容变化、工具栏按钮换位、拖拽松手 / 失焦 / pointercancel 清理、停靠栏移动 / 缩放 / 随画布平移缩放 / pin 窗口固定、停靠后 37 条边与节点连接保留、卡片拖入/拖出停靠栏；axe WCAG AA 0 violations。
 - **边界**：工具栏 surface 目前只移动、未 dock；面板 / 状态栏仍未 surface 化；多舞台 / 多 canvas 仍未做。
 
 ## 状态栏 / 工具栏表面（2026-12-23）
 
-- **状态栏 surface**：`plugin-status-v2` 不再通过 screen host 挂载底部 bar。协议新增 `surface` role，`statusbar-main` 默认 `{ kind: 'dock', edge: 'bottom', size: 30 }` / order 30，声明 move / resize / 四边 dock；`StatusService` 只负责 bar 内部 DOM 与贡献，stage 持有 wrapper。`status.visible` 通过 `stage.setSurfaceHidden` 隐藏 / 恢复表面，不卸载 DOM、不删除节点；插件热插拔时节点保留。
+- **状态栏 surface**：`plugin-status` 不再通过 screen host 挂载底部 bar。协议新增 `surface` role，`statusbar-main` 默认 `{ kind: 'dock', edge: 'bottom', size: 30 }` / order 30，声明 move / resize / 四边 dock；`StatusService` 只负责 bar 内部 DOM 与贡献，stage 持有 wrapper。`status.visible` 通过 `stage.setSurfaceHidden` 隐藏 / 恢复表面，不卸载 DOM、不删除节点；插件热插拔时节点保留。
 - **工具栏 surface**：capabilities 增加 `resize: true` 与 `dock: ['top','right','bottom','left']`，`minW: 240 / minH: 42`；停靠到左 / 右时 `.topbar` 转纵向布局，顶 / 底停靠给舞台 `↗` 收回按钮留出右侧空间。
 - **fitWidth 与几何**：`StageItem` 增加持久化的 `fitWidth` 覆盖；工具栏 box 横向缩放后写 `fitWidth: false`，宽度不再被 ResizeObserver / 内容宽度顶回。从 anchor 直接停靠时保存拖动前视觉盒的 `restore`，收回 / 拖离停靠边不会变成满屏高度。stage 最小尺寸下限 40 → 24，使 30 高状态栏的数据与显示一致。
 - **验证**：69 文件 / 348 tests；`tsc -p tsconfig.check.json --noEmit`、`tsc -b` 通过。真实 Chromium（Playwright）1440×900 / 760×820：状态栏挂在 stage 且默认底部 dock、隐藏 / 显示保留节点与 DOM、工具栏拖到左边缘停靠 / 停靠边缩放 / 收回 / box 横向缩放并持久化 `fitWidth: false`、状态栏拖成 box 再拖回底边停靠；axe WCAG AA 0 violations；无 console error。
@@ -423,9 +425,9 @@
 
 - **节点与协议**：`settings-panel` / `todos-panel` / `schedule-panel`（owner 为各自插件，data `{ kind, open }`）注册 `surface` role；默认 `box` 落位（order 60 / 62 / 64），header 作为 `dragHandle`，声明 move / resize / 四边 dock。节点首次 `open` 时才创建。
 - **开关与生命周期**：关闭按钮 / Esc 写 `open:false` 并调用 `stage.setSurfaceHidden(id, true)`，节点与 DOM 保留；重新打开写 `open:true` 并复用同一 wrapper / DOM。布局与 open 状态持久化在 nodes.json，重启恢复（关闭状态保持隐藏）。
-- **可选插件热插拔**：待办 / 日程停用后不删除节点和 open 状态，舞台显示“没有可用的协议”占位；重新启用后重新挂载并恢复面板。`bundle-default` / `?legacy` 没有 stage 服务，保持 screen overlay 行为。
+- **可选插件热插拔**：待办 / 日程停用后不删除节点和 open 状态，舞台显示“没有可用的协议”占位；重新启用后重新挂载并恢复面板。`bundle` / `?legacy` 没有 stage 服务，保持 screen overlay 行为。
 - **验证**：69 文件 / 352 tests；`tsc -p tsconfig.check.json --noEmit`、`tsc -b`、Vite build 通过。真实 Chromium 1440×900 / 760×820：设置面板在 stage 内（0 overlay）、关闭 / 重开同 DOM、拖动 / 左停靠 / 收回；待办 / 日程面板可开关；待办插件停用显示占位、重装恢复；axe WCAG AA 0 violations；无 console error。
-- **仓库面板**：`apps/dev` 的 `registerVaultUi` 在 v2 下同样改为 surface 节点 `vaults-panel`（owner `vaults`，`{ kind, open }`），默认 box / order 66；关闭隐藏保留节点 / DOM，重开复用；`?legacy` 仍走浮层。353 tests；Chromium 1440 / 760 验证打开 / 关闭 / 重开同 DOM / 拖动 / 左停靠 / 收回与 axe 0 violations。
+- **仓库面板**：`apps/dev` 的 `registerVaultUi` 在 下同样改为 surface 节点 `vaults-panel`（owner `vaults`，`{ kind, open }`），默认 box / order 66；关闭隐藏保留节点 / DOM，重开复用；`?legacy` 仍走浮层。353 tests；Chromium 1440 / 760 验证打开 / 关闭 / 重开同 DOM / 拖动 / 左停靠 / 收回与 axe 0 violations。
 - **AI / MCP 面板**：`ai-panel` / `ai-mcp-panel`（同一 owner `ai` 下按 node kind 路由到 `ai-panel` / `ai-mcp` protocol）。AI 默认 box 避开顶栏（x960/y64/480×760），MCP 默认 box 620×600；关闭保留节点 / DOM、重开同 DOM、插件停用占位 / 重装恢复。stage 增加 `isMounted`，未挂载舞台时面板回退 screen 浮层。354 tests；Chromium 1440 / 760 验证 AI / MCP 面板、热插拔与 axe 0 violations。
 - **边界**：PDF / 宏 / 导出等面板仍为模态浮层；工作台列表独立视图、多舞台 / 多 canvas 仍未做。
 
@@ -467,7 +469,7 @@
 ### Phase 5 壳清理第一批（2026-12-23）
 
 - 帮助 / 命令面板 / 搜索浮层改走 `ctx.screen.overlay`，移除各自 backdrop、document Esc、遮罩点击与 body append；测试断言 `screen.overlays`。
-- v2 shell 不再有固定 `#topbar`：HTML 删除，legacy shell 自建，v2 顶栏只来自 toolbar surface。
+- shell 不再有固定 `#topbar`：HTML 删除，legacy shell 自建，顶栏只来自 toolbar surface。
 - 验证：69 文件 / 361 tests；typecheck、tsc -b、Vite build；Chromium 1440 / 760 验证浮层在 `.skein-screen`、无 `#topbar`、axe 0。
 - **边界**：markdown-view 对话框、label / entry popover、toolbar 更多菜单仍直接 body 挂载；workbench.mount / toolbar.mount 入口保留；同时挂载多舞台 / 画布、list 独立 stage surface 仍未做。
 
@@ -481,6 +483,15 @@
 
 ### 目标收尾（2026-12-23）
 
-- 本轮 v2 迁移目标项已完成：状态栏 / 工具栏 surface、设置 / 待办 / 日程 / 仓库 / AI / MCP / 导出 / PDF / 宏 / 宏编辑器面板节点化、列表独立视图节点与 organize 收纳 provider、多画布 / 多舞台节点实例与 active 切换、Phase 5 壳与直接 body 浮层清理。
+- 本轮 迁移目标项已完成：状态栏 / 工具栏 surface、设置 / 待办 / 日程 / 仓库 / AI / MCP / 导出 / PDF / 宏 / 宏编辑器面板节点化、列表独立视图节点与 organize 收纳 provider、多画布 / 多舞台节点实例与 active 切换、Phase 5 壳与直接 body 浮层清理。
 - 后续可选增强：同时挂载多个舞台 / 画布（每个独立 DOM / 几何）、`list` 独立为 stage surface、内部 / 测试用 `workbench.mount` / `toolbar.mount` 入口清理。
 - 最终基线：69 文件 / 361 tests；typecheck、tsc -b、Vite build；真实 Chromium 1440×900 / 760×820，axe WCAG AA 0 violations，无 console error。
+
+### 最终审计与清理（2026-12-24）
+
+- **补齐行为**：note 订阅外部文件变更（新增 / 修改 / 删除 / 重命名）、`note.defaultForm`、`index` 索引写入、`text.save` / `text.form` / `text.rebind`；搜索改为读取索引；入口补常用软件预设与管理面板。
+- **清理旧代码**：删除旧版界面专属包（`plugin-ui`、`plugin-workspace`、旧 `plugin-commands` / `plugin-search` / `plugin-organize` / `plugin-status` / `plugin-entry` / `plugin-export-pdf` / `plugin-pdf` / `plugin-macro` 的旧实现、旧 `plugin-text` 插件与 UI 外壳）、旧 `bundle-default`、`apps/dev` 的旧入口 / shell / CSS 和旧测试；共享服务中的 screen overlay 回退路径删除，面板只走 stage surface。
+- **合并共享实现**：`EditSession` / Live Preview 留在 `plugin-editor`；PDF / 宏的面板与服务留在各自包内，实现合并进 canonical 包名。
+- **移除版本标签**：14 个带版本后缀的包名、`main` / 测试文件名、CSS 类与 keyframes、DOM id、插件 id、源代码标识符、文档与 README 中的版本标签全部清理；lockfile 通过 `pnpm install` 重新生成。
+- **测试补强**：新增外部同步 / 索引 / 默认形态 / 新命令 / 入口面板测试，补 commands / screen 服务直测、stage / workbench 旧数据迁移测试、应用壳接线测试。
+- **验证**：`tsc -p tsconfig.check.json --noEmit`、`tsc -b`、`vitest run`（46 文件 / 225 用例）、`vite build` 全部通过；旧版界面 / 旧 bundle 的 import 与构建入口不再存在。

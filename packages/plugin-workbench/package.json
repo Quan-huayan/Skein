@@ -2,7 +2,7 @@
   "name": "@skein/plugin-workbench",
   "version": "0.0.0",
   "type": "module",
-  "description": "协议驱动的 v2 工作台：view node 只存引用与位置，role 由节点 owner 协议解释。",
+  "description": "协议驱动的 工作台：view node 只存引用与位置，role 由节点 owner 协议解释。",
   "sideEffects": false,
   "files": [
     "dist"
@@ -25,7 +25,7 @@
     "cordis": "^4.0.0-rc.13"
   },
   "devDependencies": {
-    "@skein/plugin-entry-v2": "workspace:*",
+    "@skein/plugin-entry": "workspace:*",
     "@skein/plugin-label": "workspace:*",
     "@skein/plugin-markdown-view": "workspace:*",
     "@skein/plugin-note": "workspace:*",

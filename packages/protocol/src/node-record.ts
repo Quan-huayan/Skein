@@ -15,12 +15,10 @@ export type JsonValue =
 export type NodeData = JsonValue
 
 /**
- * 目标节点记录。
+ * 节点记录。
  *
- * 目标模型里节点只持久化 id / owner / data：不存 type、protocol、children、
- * edges、label、ref 或 state。归哪个协议解释由 owner 插件自己决定。
- *
- * 迁移期旧的 `Node`（doc.ts）仍在；等所有插件迁移完成后再把 Node 收回这个形状。
+ * 节点只持久化 id / owner / data：不存 type、protocol、children、edges、
+ * label、ref 或 state。归哪个协议解释由 owner 插件自己决定。
  */
 export interface NodeRecord {
   id: NodeId

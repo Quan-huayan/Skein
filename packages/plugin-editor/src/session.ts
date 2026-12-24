@@ -7,7 +7,7 @@ import {
 	keymap,
 	type ViewUpdate,
 } from "@codemirror/view";
-import type { Draft, NoteHost } from "@skein/plugin-text";
+import type { Draft, NoteHost } from "@skein/plugin-text/contract";
 import type { EntityId, Hash, Screen, StorageEvent } from "@skein/protocol";
 import { basicSetup } from "codemirror";
 import type { Context } from "cordis";
